@@ -1,0 +1,273 @@
+import * as i18n from './i18n.js';
+import * as storage from './storage.js';
+import * as audio from './audio.js';
+import * as render from './render.js';
+import * as game from './game.js';
+import * as ui from './ui.js';
+import * as library from './library.js';
+import * as input from './input.js';
+import * as editor from './editor.js';
+import * as analyzer from './analyzer.js';
+
+const DEFAULT_SETTINGS = {
+  bindings: ['KeyA', 'KeyS', 'KeyD', 'KeyF', 'KeyG'],
+  starKey: 'Space',
+  pauseKey: 'Escape',
+  noteSpeed: 5,
+  musicVolume: 0.8,
+  sfxVolume: 0.7,
+  audioOffset: 0,
+  calibrationOffset: 0,
+  noFail: false,
+  leftHanded: false,
+  theme: 'neon',
+  language: 'en',
+  showFPS: false,
+  reduceEffects: false,
+  screenShake: true,
+  difficulty: 'normal',
+  shuffle: false,
+  repeat: false
+};
+
+let settings = null;
+let playlist = null;
+let playlistIndex = 0;
+let lastBuffer = null;
+let lastFrame = 0;
+let autoplay = false;
+
+function loadSettings() {
+  const saved = storage.loadSettings();
+  return Object.assign({}, DEFAULT_SETTINGS, saved || {});
+}
+
+function saveSettings(s) {
+  storage.saveSettings(s);
+}
+
+function applySettings() {
+  audio.setMusicVolume(settings.musicVolume);
+  audio.setSfxVolume(settings.sfxVolume);
+  render.setTheme(settings.theme);
+  render.setLeftHanded(settings.leftHanded);
+  document.body.classList.toggle('theme-rwanda', settings.theme === 'rwanda');
+  i18n.setLanguage(settings.language);
+  input.setBindings(settings.bindings);
+  input.setStarKey(settings.starKey);
+  input.setPauseKey(settings.pauseKey);
+  window.__gapetiBindings = settings.bindings;
+}
+
+async function handleStartGame({ song, difficulty, playlist: pl, index = 0 }) {
+  ui.showLoading(true);
+  try {
+    const buffer = await library.getSongBuffer(song);
+    const charts = await library.getSongCharts(song);
+    if (!buffer || !charts) {
+      ui.showToast(i18n.t('noChart'));
+      ui.showLoading(false);
+      return;
+    }
+    const chart = charts[difficulty] || charts.expert || charts.normal;
+    if (!chart || !chart.notes || !chart.notes.length) {
+      ui.showToast(i18n.t('noChart'));
+      ui.showLoading(false);
+      return;
+    }
+    playlist = pl || null;
+    playlistIndex = index || 0;
+    lastBuffer = buffer;
+    await audio.unlock();
+    game.initGame({
+      onEnd: handleEnd,
+      onPauseRequest: requestPause
+    });
+    game.startSong(song, difficulty, chart, settings, { autoplay, buffer });
+    game.setBufferHandle(buffer);
+    ui.goHud();
+  } finally {
+    ui.showLoading(false);
+  }
+}
+
+async function handleEnd(results) {
+  const { isBest } = (await game.saveResult(results)) || {};
+  ui.showResults(results, { isBest, hasPlaylist: !!(playlist && playlist.length > 1) });
+  ui.goResults();
+}
+
+function requestPause() {
+  if (game.getState() && (game.getState().phase === 'playing' || game.getState().phase === 'countdown')) {
+    game.pauseGame();
+    ui.goPause();
+  }
+}
+
+function resumeFromPause() {
+  game.resumeGame();
+  ui.goHud();
+}
+
+function restartGame() {
+  const s = game.getState();
+  if (!s) return;
+  const song = s.song;
+  const difficulty = s.difficulty;
+  startOrRestart(song, difficulty);
+}
+
+async function startOrRestart(song, difficulty) {
+  const buffer = await library.getSongBuffer(song);
+  const charts = await library.getSongCharts(song);
+  if (!buffer || !charts) { ui.showToast(i18n.t('noChart')); return; }
+  const chart = charts[difficulty];
+  lastBuffer = buffer;
+  game.startSong(song, difficulty, chart, settings, { autoplay, buffer });
+  game.setBufferHandle(buffer);
+  ui.goHud();
+}
+
+function quitToMenu() {
+  game.quitGame();
+  playlist = null;
+  ui.goMain();
+}
+
+function nextInPlaylist() {
+  if (!playlist || playlist.length < 2) return;
+  playlistIndex++;
+  if (playlistIndex >= playlist.length) {
+    if (settings.repeat) playlistIndex = 0;
+    else { quitToMenu(); return; }
+  }
+  const song = playlist[playlistIndex];
+  handleStartGame({ song, difficulty: settings.difficulty, playlist, index: playlistIndex });
+}
+
+function mainLoop(ts) {
+  requestAnimationFrame(mainLoop);
+  const dt = lastFrame ? Math.min(0.1, (ts - lastFrame) / 1000) : 0.016;
+  lastFrame = ts;
+
+  if (editor.isOpen()) return;
+
+  const s = game.getState();
+  const active = s && (s.phase === 'playing' || s.phase === 'countdown' || s.phase === 'paused' || s.phase === 'results');
+  if (active) {
+    if (s.phase === 'playing' || s.phase === 'countdown') {
+      game.update(dt);
+      input.pollGamepad();
+    }
+    render.draw(s, dt);
+  } else {
+    render.drawIdle(dt);
+  }
+}
+
+function setupGlobalInput() {
+  window.addEventListener('blur', () => {
+    const s = game.getState();
+    if (s && (s.phase === 'playing' || s.phase === 'countdown')) {
+      requestPause();
+    }
+  });
+  window.addEventListener('keydown', (e) => {
+    if (e.code === settings.pauseKey) {
+      const s = game.getState();
+      if (s && s.phase === 'paused') {
+        e.preventDefault();
+        resumeFromPause();
+      }
+    }
+    if (e.code === 'Escape') {
+      const s = game.getState();
+      if (s && s.phase === 'paused') resumeFromPause();
+    }
+  });
+
+  // first gesture unlocks audio
+  const unlock = () => { audio.unlock(); };
+  window.addEventListener('pointerdown', unlock, { once: true });
+  window.addEventListener('keydown', unlock, { once: true });
+}
+
+async function init() {
+  settings = loadSettings();
+  const canvas = document.getElementById('gameCanvas');
+  render.init(canvas);
+  applySettings();
+
+  const cleanupPointer = input.attachPointer(canvas, render.laneFromX);
+
+  ui.init({
+    settings,
+    saveSettings,
+    onLanguageChange: rebuildForLang,
+    onThemeChange: (t) => { render.setTheme(t); document.body.classList.toggle('theme-rwanda', t === 'rwanda'); },
+    startGame: handleStartGame,
+    openEditor: openEditorFor,
+    openEditorPicker: openEditorPicker,
+    currentEditorSong: null,
+    onResume: resumeFromPause,
+    onRestart: restartGame,
+    onQuit: quitToMenu,
+    onRetry: () => {
+      const s = game.getState();
+      if (s && s.song) handleStartGame({ song: s.song, difficulty: s.difficulty, playlist });
+    },
+    onNext: nextInPlaylist,
+    onMenu: quitToMenu,
+    onPauseRequest: requestPause,
+    onPauseSettings: () => {},
+  });
+
+  setupGlobalInput();
+
+  // URL params
+  const params = new URLSearchParams(location.search);
+  if (params.get('autoplay') === '1') autoplay = true;
+  if (params.get('theme')) { settings.theme = params.get('theme'); applySettings(); }
+  if (params.get('lang')) { settings.language = params.get('lang'); i18n.setLanguage(settings.language); }
+  if (params.get('nofail') === '1') settings.noFail = true;
+  if (params.get('speed')) { settings.noteSpeed = parseFloat(params.get('speed')) || 5; }
+
+  await library.loadLibrary();
+  ui.refreshLibrary();
+  ui.showScreen('menu-main');
+
+  requestAnimationFrame(mainLoop);
+  window.__gapetiReady = true;
+
+  const songParam = params.get('song');
+  if (songParam !== null) {
+    const demos = library.demoSongs();
+    let song = null;
+    const idx = parseInt(songParam, 10);
+    if (!isNaN(idx) && demos[idx]) song = demos[idx];
+    else song = library.getSongById(songParam);
+    if (song) {
+      handleStartGame({ song, difficulty: params.get('diff') || settings.difficulty, playlist: null });
+    }
+  }
+}
+
+function rebuildForLang() {
+  // UI rebuilds itself on i18n:change
+}
+
+function openEditorFor(song) {
+  ui.openEditor(song);
+}
+
+function openEditorPicker() {
+  ui.goLibrary();
+  ui.showToast(i18n.t('openInEditor'));
+}
+
+window.addEventListener('DOMContentLoaded', init);
+window.__gapeti = {
+  game, library, audio, ui, render, i18n, input, editor, analyzer,
+  getSettings: () => settings,
+  startGame: handleStartGame
+};
