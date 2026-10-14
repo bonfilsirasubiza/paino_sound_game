@@ -55,7 +55,12 @@ export function createState() {
     startedAt: 0,
     newBest: false,
     starUsed: false,
-    countdownValue: 3
+    countdownValue: 3,
+    // game modes (docs/02): 'lives' = Ubuzima (3 hearts), 'classic' = one miss ends the run
+    gameMode: 'lives',
+    lives: 3,
+    livesMax: 3,
+    pendingFail: false
   };
 }
 
@@ -88,6 +93,11 @@ export function startSong(song, difficulty, chart, settings, opts = {}) {
   });
   state.keys = state.chart.notes.map((_, i) => i);
   state.totalNotes = state.chart.notes.length;
+  const mode = (settings && settings.gameMode) || 'lives';
+  state.gameMode = mode === 'classic' ? 'classic' : 'lives';
+  state.livesMax = state.gameMode === 'classic' ? 1 : 3;
+  state.lives = state.livesMax;
+  state.pendingFail = false;
   state.timeOffset = (chart.offset || 0)
     + (state.settings.audioOffset || 0) / 1000
     + (state.settings.calibrationOffset || 0) / 1000;
@@ -169,7 +179,12 @@ export function update(dt) {
   updateNotes(dt, t);
   updateFlashes(dt);
 
-  if (s.rock <= 0 && !s.settings.noFail && !s.autoplay) {
+  // Ubuzima (lives) / Classic (one miss ends the run)
+  if (s.pendingFail && !s.settings.noFail && !s.autoplay) {
+    failSong();
+    return;
+  }
+  if (s.gameMode === 'meter' && s.rock <= 0 && !s.settings.noFail && !s.autoplay) {
     failSong();
     return;
   }
@@ -331,6 +346,13 @@ function registerMiss(note) {
   pushJudge('miss', note.lane);
   audio.playMissSound();
   s.missFlash = 1;
+  // Game-mode consequence of a miss (docs/02).
+  if (s.gameMode === 'classic') {
+    s.pendingFail = true;            // miss ends the run
+  } else {
+    s.lives = Math.max(0, s.lives - 1); // Ubuzima: lose one life
+    if (s.lives <= 0) s.pendingFail = true;
+  }
   if (callbacks && callbacks.onMiss) callbacks.onMiss(note.lane);
 }
 
@@ -423,6 +445,9 @@ export function buildResults() {
     grade,
     stars,
     fail: s.fail,
+    gameMode: s.gameMode,
+    lives: s.lives,
+    livesMax: s.livesMax,
     totalNotes: s.totalNotes,
     fullCombo: s.miss === 0 && !s.fail,
     failed: s.fail

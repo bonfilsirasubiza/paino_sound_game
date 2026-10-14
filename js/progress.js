@@ -1,0 +1,234 @@
+// ---------------------------------------------------------------------------
+// Local progression: coins, unlocks, referral, account stub, VIP stub,
+// analytics events and the local leaderboard.
+//
+// Everything lives on the device (localStorage + the existing IndexedDB score
+// store). There is no server and no network call.
+// ---------------------------------------------------------------------------
+
+import * as storage from './storage.js';
+import { CONFIG } from './config.js';
+
+const KEY = 'injyana_progress_v1';
+const ANALYTICS_KEY = 'injyana_analytics_v1';
+
+const DEFAULT = {
+  coins: CONFIG.startingCoins,
+  owned: [],                 // unlocked song ids
+  adsRemoved: false,
+  vip: false,
+  account: null,             // { id, name, created }  (account stub)
+  referral: { code: null, redeemed: [], usedMyCode: false },
+  firstLaunch: null,
+  daysPlayed: [],
+  totalRuns: 0,
+  createdAt: null
+};
+
+let cache = null;
+
+function load() {
+  if (cache) return cache;
+  let data = null;
+  try { data = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { /* ignore */ }
+  cache = Object.assign({}, DEFAULT, data || {});
+  if (!cache.createdAt) {
+    cache.createdAt = Date.now();
+    if (!cache.firstLaunch) cache.firstLaunch = dayStamp();
+    cache.account = makeAccount();
+    cache.referral.code = makeReferralCode();
+    save();
+  }
+  return cache;
+}
+
+function save() {
+  try { localStorage.setItem(KEY, JSON.stringify(cache)); } catch (e) { /* ignore */ }
+}
+
+function dayStamp(d = new Date()) {
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+
+function makeAccount() {
+  const id = 'guest-' + Math.random().toString(36).slice(2, 8) + Date.now().toString(36).slice(-4);
+  return { id, name: 'Umukinnyi', guest: true, created: Date.now() };
+}
+
+function makeReferralCode() {
+  const n = Math.floor(Math.random() * 9000 + 1000);
+  return CONFIG.referralCodePrefix + n;
+}
+
+/* ---------------- coins & purchases ---------------- */
+export function getCoins() { return load().coins; }
+
+export function addCoins(n) {
+  const p = load();
+  p.coins = Math.max(0, (p.coins || 0) + Math.round(n || 0));
+  save();
+  return p.coins;
+}
+
+export function spendCoins(n) {
+  const p = load();
+  if (p.coins < n) return false;
+  p.coins -= n;
+  save();
+  return true;
+}
+
+export function markAdsRemoved() { const p = load(); p.adsRemoved = true; save(); }
+export function adsRemoved() { return !!load().adsRemoved; }
+
+export function setVip(v) { const p = load(); p.vip = !!v; save(); }
+export function isVip() { return !!load().vip; }
+
+/* ---------------- song unlocking ---------------- */
+export function isOwned(songId) { return load().owned.indexOf(songId) !== -1; }
+
+export function unlockSong(songId, price) {
+  const p = load();
+  if (p.owned.indexOf(songId) !== -1) return { ok: true, owned: true };
+  const cost = Math.max(0, price || 0);
+  if (p.coins < cost) return { ok: false, enough: false, coins: p.coins };
+  p.coins -= cost;
+  p.owned.push(songId);
+  save();
+  recordEvent('unlock', { songId, cost });
+  return { ok: true, owned: true, coins: p.coins };
+}
+
+/** A song is playable when it is free (price 0 / demo starter) or owned. */
+export function isSongUnlocked(song) {
+  if (!song) return true;
+  const price = song.unlockPrice || 0;
+  if (price <= 0) return true;
+  if (song.source === 'demo' && (song.demoIndex === 0 || song.demoIndex === 1 || song.demoIndex === 2)) return true;
+  return isOwned(song.id);
+}
+
+/* ---------------- referral ("Tumira inshuti") ---------------- */
+export function getMyReferralCode() { return load().referral.code; }
+
+export function redeemReferral(code) {
+  const p = load();
+  const clean = String(code || '').trim().toUpperCase();
+  if (!clean) return { ok: false, reason: 'empty' };
+  if (clean === p.referral.code) return { ok: false, reason: 'own' };
+  if (p.referral.usedMyCode) return { ok: false, reason: 'already' };
+  // A code is accepted once per device (local only, no server validation).
+  p.referral.usedMyCode = true;
+  p.referral.redeemed.push({ code: clean, date: Date.now() });
+  p.coins = (p.coins || 0) + CONFIG.referralReward;
+  save();
+  recordEvent('referral_redeemed', { reward: CONFIG.referralReward });
+  return { ok: true, reward: CONFIG.referralReward, coins: p.coins };
+}
+
+export function referralUsed() { return load().referral.usedMyCode; }
+
+/* ---------------- account stub ---------------- */
+export function getAccount() { return load().account; }
+
+export function setAccountName(name) {
+  const p = load();
+  p.account = Object.assign({}, p.account, { name: String(name || '').slice(0, 24) || 'Umukinnyi' });
+  save();
+  return p.account;
+}
+
+/* ---------------- analytics (local only) ---------------- */
+export function recordEvent(name, data = {}) {
+  try {
+    const arr = JSON.parse(localStorage.getItem(ANALYTICS_KEY) || '[]');
+    arr.push({ name, ts: Date.now(), data });
+    // keep the log bounded
+    if (arr.length > 500) arr.splice(0, arr.length - 500);
+    localStorage.setItem(ANALYTICS_KEY, JSON.stringify(arr));
+  } catch (e) { /* ignore */ }
+}
+
+export function markDailyPlay() {
+  const p = load();
+  const d = dayStamp();
+  if (p.daysPlayed.indexOf(d) === -1) { p.daysPlayed.push(d); recordEvent('daily_play', { day: d }); }
+  p.totalRuns = (p.totalRuns || 0) + 1;
+  save();
+  recordEvent('run_complete', { totalRuns: p.totalRuns });
+}
+
+function daysBetween(a, b) {
+  return Math.round((new Date(b + 'T00:00:00') - new Date(a + 'T00:00:00')) / 86400000);
+}
+
+/** Day-1 / day-7 / day-30 return status, computed locally from the play log. */
+export function getRetention() {
+  const p = load();
+  const first = p.firstLaunch;
+  const played = p.daysPlayed || [];
+  const hit = (target) => played.some((d) => daysBetween(first, d) === target);
+  return {
+    firstLaunch: first,
+    daysPlayed: played.length,
+    day1: hit(1),
+    day7: hit(7),
+    day30: hit(30),
+    totalRuns: p.totalRuns || 0
+  };
+}
+
+export function getAnalyticsCounts() {
+  let arr = [];
+  try { arr = JSON.parse(localStorage.getItem(ANALYTICS_KEY) || '[]'); } catch (e) { /* ignore */ }
+  const counts = {};
+  for (const e of arr) counts[e.name] = (counts[e.name] || 0) + 1;
+  return counts;
+}
+
+/* ---------------- local leaderboard ---------------- */
+export async function getLocalLeaderboard(limit = 20) {
+  let scores = [];
+  try { scores = await storage.getAllScores(); } catch (e) { /* ignore */ }
+  const best = new Map();
+  for (const s of scores) {
+    const key = s.songId + '|' + s.difficulty;
+    const prev = best.get(key);
+    if (!prev || s.score > prev.score) best.set(key, s);
+  }
+  const names = { normal: 'Normal', easy: 'Easy', hard: 'Hard', expert: 'Expert' };
+  return Array.from(best.values())
+    .sort((a, b) => b.score - a.score)
+    .slice(0, limit)
+    .map((s, i) => ({
+      rank: i + 1,
+      name: (getAccount() && getAccount().name) || 'Umukinnyi',
+      songTitle: s.songTitle || s.songId,
+      difficulty: names[s.difficulty] || s.difficulty,
+      score: s.score,
+      stars: s.stars || 0,
+      grade: s.grade || ''
+    }));
+}
+
+/* ---------------- coins reward for a run ---------------- */
+export function computeRunReward(results) {
+  if (!results || results.fail) return 0;
+  const starCoins = (results.stars || 0) * CONFIG.coinsPerStar;
+  const perfectCoins = Math.min(CONFIG.coinRewardCap, (results.perfect || 0) * CONFIG.coinsPerPerfect);
+  const vipMul = isVip() ? 2 : 1;
+  return Math.min(CONFIG.coinRewardCap * 2, Math.round((starCoins + perfectCoins) * vipMul));
+}
+
+export function grantRunReward(results) {
+  const amount = computeRunReward(results);
+  if (amount > 0) addCoins(amount);
+  markDailyPlay();
+  return amount;
+}
+
+/* ---------------- testing helper ---------------- */
+export function _reset() {
+  cache = null;
+  try { localStorage.removeItem(KEY); localStorage.removeItem(ANALYTICS_KEY); } catch (e) { /* ignore */ }
+}

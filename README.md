@@ -1,9 +1,13 @@
-# Gapeti — Rwandan Rhythm Game (Guitar Hero / Clone Hero style)
+# INJYANA TILES — Rwandan Rhythm Game (Guitar Hero / Clone Hero style)
 
-A complete, self-contained rhythm game for the web, themed around Rwandan music.
+A complete, self-contained, **installable** rhythm game for the web, themed around Rwandan music.
 Built with **plain HTML, CSS and JavaScript (ES modules)**, the **Canvas API** and the
 **Web Audio API** — no frameworks, no build step, no external libraries, no network calls.
-Everything (library, charts, tags, scores) is stored locally in your browser. No files are uploaded.
+Everything (library, charts, tags, scores, coins) is stored locally in your browser. No files are uploaded.
+
+> **Injyana** means "melody/tune" in Kinyarwanda. The in-app product name is **INJYANA TILES**.
+> The historical engine/repo codename **"Gapeti"** is retained only in local storage keys
+> (`gapeti_settings_v1`, IndexedDB `gapeti_rhythmgame`) for backward compatibility — see `TRACEABILITY.md`.
 
 ---
 
@@ -11,7 +15,7 @@ Everything (library, charts, tags, scores) is stored locally in your browser. No
 
 ```bash
 cd C:\Users\kevine\Documents\Gapeti_sound_game
-py -m http.server 8000
+py -3 -m http.server 8000
 ```
 
 Then open <http://localhost:8000/> in a modern browser (Chrome / Edge / Firefox).
@@ -19,8 +23,9 @@ Then open <http://localhost:8000/> in a modern browser (Chrome / Edge / Firefox)
 > Using `python`/`python3` also works if available — on Windows the `py` launcher is the reliable one.
 
 On first click/tap the AudioContext unlocks (browsers require a user gesture before audio).
-You are then greeted by the main menu with **three original Rwandan-inspired demo songs** that
-are synthesized live with Web Audio — nothing to download, immediately playable.
+You are then greeted by the main menu (in **Kinyarwanda by default**) with **15 original
+Rwandan-inspired demo songs** that are synthesized live with Web Audio — nothing to download,
+immediately playable.
 
 ---
 
@@ -43,7 +48,14 @@ are synthesized live with Web Audio — nothing to download, immediately playabl
 
 **Scoring:** Perfect 100, Good 50. Combo multiplier up to ×4 (every 10 notes).
 **Star Power** fills as you hit notes; press `Space` when full to double scoring for a few seconds.
-The **rock meter** drains on misses — empty it and you fail (unless **No Fail** is enabled).
+
+### Game modes
+- **Ubuzima (Lives)** — start with **3 hearts**; a miss costs a heart. Lose all three and the song fails.
+- **Classic** — **one miss and you fail**. Maximum tension.
+
+The **rock meter** reflects your performance but does *not* by itself end the run — failure is
+governed by the selected mode. (This is an intentional design deviation from the original sketch;
+see `docs/02-game-design.md` and `TRACEABILITY.md`.)
 
 ---
 
@@ -52,11 +64,42 @@ The **rock meter** drains on misses — empty it and you fail (unless **No Fail*
 - **Play** — jump straight into a random Rwandan track.
 - **Library** — browse, search, filter, preview, tag and start songs.
 - **Play All** — plays the current filtered list as a playlist (shuffle / repeat in Settings, auto-next after results).
+- **Shop** — spend coins on packs, **Remove Ads** and unlocks (see *Coins & Shop*).
+- **Leaderboard** — your local high scores per song/difficulty.
+- **Artist Partner** — spotlight Rwandan artists and how to get featured.
 - **Import** — import a folder or drag & drop files.
 - **Editor** — build or fix charts.
-- **Settings** — difficulty, note speed, volumes, offsets, key bindings, theme, language, No Fail, FPS, effects.
+- **Settings** — difficulty, **game mode**, note speed, volumes, offsets, key bindings, theme, language,
+  No Fail, FPS, effects, **player name**, **referral code**, **redeem code**, links to **Privacy** and **Roadmap**, plus a VIP footer.
 - **Calibration** — tap-to-the-beat tool plus a manual offset slider.
 - **How to Play** — a quick in-app guide.
+- **Privacy** — the in-app privacy policy (EN + RW).
+
+---
+
+## Coins, Shop, Sharing & Referral
+
+- Earn **coins** by finishing songs, getting **full combos**, and beating your best.
+- Spend coins in the **Shop**:
+  - **Song packs** (Small / Medium / Large / Huge) — unlock bundled content.
+  - **Remove Ads** — one-time, no-interruption purchase.
+  - **Momo / Airtel** payment buttons (mock provider in this build — no real charge; see `js/purchase.js`).
+- **Share** a song or result via **WhatsApp**, the native share sheet, or **Copy link**.
+- **Referral** — share your referral code; **redeem codes** on-device (once per device).
+
+> Payments use a **MockPurchaseProvider**. Wiring a real mobile-money / store payment provider is a
+> deployment step documented in `DEPLOY.md`; no card data or personal data is ever sent anywhere in this build.
+
+---
+
+## Install & offline (PWA)
+
+INJYANA TILES is a **Progressive Web App**:
+
+- `manifest.webmanifest` — fullscreen, portrait-primary, maskable icons, Kinyarwanda locale.
+- `sw.js` — cache-first app shell, network-first navigation, **works fully offline** after first load.
+- An **update toast** appears when a new build is available (Apply / Later).
+- Install via the browser's "Install app" / "Add to Home screen" prompt.
 
 ---
 
@@ -76,7 +119,7 @@ The **rock meter** drains on misses — empty it and you fail (unless **No Fail*
 1. Put audio into `songs/rwanda/` (recommended name: `Artist - Title.mp3`).
 2. Rebuild the index:
    ```bash
-   py tools/make_index.py
+   py -3 tools/make_index.py
    ```
 3. Refresh the page. Songs from `songs/index.json` appear in the library.
 
@@ -146,12 +189,14 @@ Note timing is derived from the audio clock (`AudioContext.currentTime`), never 
 ## Settings reference
 
 - Difficulty: **Easy / Normal / Hard / Expert** (affects note density, note speed, hit windows and life drain).
+- **Game mode**: **Ubuzima (3 lives)** or **Classic (1 miss)**.
 - Note speed 1–10, Music / SFX volume, Audio & Calibration offset.
 - Key bindings (remap all 5 lanes + Star Power + Pause).
 - Left-handed mode, theme (**Neon** / **Rwanda**), language (**English** / **Kinyarwanda**).
+- **Player name**, **referral code** (copy), **redeem code** entry.
 - Toggles: No Fail, Show FPS, Reduce Effects, Screen Shake, Shuffle, Repeat.
 
-Settings are saved to `localStorage`; library, charts and scores to **IndexedDB**.
+Settings are saved to `localStorage`; library, charts, scores and progress to **IndexedDB**.
 
 ---
 
@@ -169,14 +214,15 @@ Append to the URL (useful for testing):
 | Param | Effect |
 | --- | --- |
 | `?autoplay=1` | Auto-play: hits every note perfectly (no input needed). |
-| `&song=0` | Start demo index 0 immediately (`song=0|1|2`, or a library song id). |
+| `&song=0` | Start demo index 0 immediately (or a library song id). |
 | `&diff=expert` | Difficulty: `easy|normal|hard|expert`. |
+| `&mode=lives` | Game mode: `lives` (Ubuzima, 3 hearts) or `classic` (1 miss). |
 | `&nofail=1` | Disable failing. |
 | `&speed=5` | Note speed 1–10. |
-| `&theme=rwanda` | Theme. |
+| `&theme=rwanda` | Theme (`neon|rwanda`). |
 | `&lang=rw` | Language (`en|rw`). |
 
-Example: `http://localhost:8000/?autoplay=1&song=0&diff=expert`
+Example: `http://localhost:8000/?autoplay=1&song=0&diff=expert&theme=neon`
 
 ---
 
@@ -188,6 +234,7 @@ Example: `http://localhost:8000/?autoplay=1&song=0&diff=expert`
 - **Charts look wrong** — correct BPM/offset in the Library detail bar and press **Apply & Regenerate**, or fine-tune in the Editor.
 - **Page is blank** — make sure you are serving over `http://` (ES modules do not work from `file://`).
 - **Big imports feel slow** — decoding/analysis runs one song at a time to keep the UI responsive; progress is shown.
+- **App won't update** — accept the in-app **update toast**, or clear site data to force a fresh service worker.
 
 ---
 
@@ -195,39 +242,93 @@ Example: `http://localhost:8000/?autoplay=1&song=0&diff=expert`
 
 ```
 index.html            entry point (loads js/main.js)
-css/style.css         styling, themes, layout
+manifest.webmanifest  PWA manifest
+sw.js                 service worker (offline shell + update)
+css/style.css         styling, themes, layout, mobile safe-areas
 js/
-  main.js             bootstrap, settings, screen routing, main loop
+  main.js             bootstrap, settings, screen routing, main loop, PWA setup
+  config.js           app name/version, store & partner config, feature flags
   audio.js            Web Audio engine, SFX, demo synthesis, decode
   chart.js            native chart model, difficulty derivation, .chart parser
-  game.js             gameplay: timing, hit detection, scoring, star power
+  game.js             gameplay: timing, hit detection, scoring, star power, modes/lives
   input.js            keyboard / touch / gamepad, remap
-  render.js           canvas rendering: highway, notes, effects
-  ui.js               all screens and DOM UI
+  render.js           canvas rendering: highway, notes, effects, hearts HUD
+  ui.js               all screens and DOM UI (shop, leaderboard, artist, privacy, roadmap)
   library.js          library, import, ID3, filters, preview, playlist
   analyzer.js         BPM/offset detection + auto-chart generation
   editor.js           waveform/timeline chart editor
   storage.js          IndexedDB + localStorage
-  i18n.js             English / Kinyarwanda
+  i18n.js             English / Kinyarwanda (all strings)
+  purchase.js         MockPurchaseProvider (coins / packs / remove-ads)
+  progress.js         coins, unlocks, referral, retention
+  share.js            WhatsApp / native share / copy link
+  artists.js          partner artist cards + PARTNER_INFO
   particles.js        particle / effect pooling
   utils.js            helpers
 tools/
   make_index.py       scan songs/rwanda -> songs/index.json
   headless_test.mjs   zero-dependency Chrome DevTools Protocol test harness
+  validate_charts.mjs validate charts in a real headless browser
+  validate_all.js     combined validation
+  selftest.js         in-page self-test suite (18 checks)
+  selftest_g.js       Phase G integration suite (import/BPM/charts, 9 checks)
+  selftest_net.js     offline / no-external-request audit
+  selftest_autoplay_all.js  autoplay every song x difficulty
+  make_icons.mjs      generate PWA + store icons (zero-dep PNG encoder)
+  screenshots.mjs     capture store screenshots via CDP
+  perf_check.mjs      FPS probe under CPU throttling (best-effort)
 songs/
   index.json          optional scanned-file index
   rwanda/             drop your own music here
+icons/                generated PWA icons (192/512 + maskable + favicon)
+store/                store assets (icon-512, feature graphic, listing)
+screenshots/          generated store screenshots
+docs/                 01–07: vision, design, UX/UI, artist, monetization, growth, privacy
 ```
+
+## Documentation
+
+| File | Contents |
+| --- | --- |
+| `docs/01-product-vision.md` | Vision, audience, goals (reconstructed from the plan) |
+| `docs/02-game-design.md` | Core loop, modes, scoring, difficulty, deviations |
+| `docs/03-ux-ui.md` | Screens, navigation, accessibility, 48px targets, safe areas |
+| `docs/04-artist-partnership.md` | Artist onboarding, revenue share, agreement |
+| `docs/05-monetization.md` | Coins, packs, remove-ads, mobile money, roadmap |
+| `docs/06-growth-and-release.md` | Referrals, retention, release/store checklist |
+| `docs/07-privacy-and-compliance.md` | Data handling, minors, store compliance |
+| `TRACEABILITY.md` | Plan → implementation mapping + intentional deviations |
+| `NEEDS_REVIEW_RW.md` | Kinyarwanda strings flagged for native proof-read |
+| `PRIVACY_POLICY.md` / `DEPLOY.md` / `ARTIST_AGREEMENT_CHECKLIST.md` | Publishable policies & runbooks |
+| `store/store-listing.md` | Store description, keywords, screenshots plan |
 
 ## Testing
 
 A dependency-free headless harness drives a real Chrome/Edge and reports console errors:
 
 ```bash
+# Core self-tests (18 checks)
 node tools/headless_test.mjs "http://127.0.0.1:8000/index.html" --wait 5000 \
   --eval "import('/tools/selftest.js').then(m=>m.run())"
+
+# Phase G integration (9 checks)
+node tools/headless_test.mjs "http://127.0.0.1:8000/index.html" --wait 5000 \
+  --eval "import('/tools/selftest_g.js').then(m=>m.run())"
+
+# Chart validation
+node tools/validate_charts.mjs "http://127.0.0.1:8000/index.html"
+
+# Autoplay every song x difficulty (60 runs)
+node tools/selftest_autoplay_all.js "http://127.0.0.1:8000/index.html"
+
+# Offline / no external requests
+node tools/selftest_net.js "http://127.0.0.1:8000/index.html"
 ```
 
-Test modules under `tools/` cover boot, i18n, import/ID3/dedupe, BPM detection, difficulty
-generation, playlist, editor, pause/resume, star power, persistence, score ranking and full-song
-autoplay. Exit code `0` = no console errors.
+Exit code `0` = no console errors. See `FINAL_REPORT.md` for the latest full verification log.
+
+## Legal & licensing
+
+- Bundled demo songs are **original Web Audio synthesis**; no copyrighted recordings are shipped.
+- Only import music you have the right to use. See `ARTIST_AGREEMENT_CHECKLIST.md` for partnering.
+- Privacy: `PRIVACY_POLICY.md` (also available in-app, EN + RW).

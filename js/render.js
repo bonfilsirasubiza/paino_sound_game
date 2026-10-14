@@ -458,6 +458,18 @@ function drawHUD(g, s, e) {
   ctx.fillText((s.song ? s.song.artist : '') + '  •  ' + (s.diffSettings ? s.diffSettings.label : ''), 18, 54);
   ctx.restore();
 
+  // Ubuzima lives / Classic rule indicator
+  if (s.gameMode === 'lives' || s.gameMode === 'classic') {
+    ctx.save();
+    ctx.textAlign = 'left';
+    ctx.font = `${Math.max(14, W * 0.018)}px system-ui, sans-serif`;
+    let hearts = '';
+    for (let i = 0; i < (s.livesMax || 1); i++) hearts += i < (s.lives || 0) ? '\u2665 ' : '\u2661 ';
+    ctx.fillStyle = (s.lives || 0) <= 1 ? '#ef4444' : '#f472b6';
+    ctx.fillText(hearts.trim(), 18, s.autoplay ? 100 : 78);
+    ctx.restore();
+  }
+
   // combo center
   if (s.combo >= 5) {
     ctx.save();

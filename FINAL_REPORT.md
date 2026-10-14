@@ -1,0 +1,137 @@
+# FINAL REPORT — INJYANA TILES (Rwandan Rhythm Game)
+
+**Release candidate:** v1.0.0
+**Date:** 2026
+**Scope:** Final release pass — feature completion, verification, documentation and packaging for
+the Rwandan rhythm game described in the reconstructed plan (`docs/01`–`docs/07`).
+
+---
+
+## 1. Summary
+
+INJYANA TILES is a self-contained, offline-capable progressive web app rhythm game built with plain
+HTML/CSS/ES-modules, the Canvas API and the Web Audio API — **no frameworks, no build step, no
+external network calls**. This pass closed the gaps between the original build and the plan, adding
+monetization (coins/shop), a leaderboard, an artist-partnership surface, sharing/referrals, game modes,
+a full Kinyarwanda/English localization pass, and PWA install/offline support with an update flow.
+
+The app boots clean (**0 console errors**) and all automated suites pass.
+
+---
+
+## 2. Verification evidence
+
+All tests run against the local static server (`py -3 -m http.server 8000`, `http://127.0.0.1:8000`)
+in a real headless Chrome via a zero-dependency Chrome DevTools Protocol harness.
+
+| Suite | Command (abbrev.) | Result |
+| --- | --- | --- |
+| Core self-tests | `tools/selftest.js` | **18 / 18 pass**, 0 console errors |
+| Phase G integration | `tools/selftest_g.js` | **9 / 9 pass**, 0 console errors |
+| Chart validation | `tools/validate_charts.mjs` | **15 songs**, `allOk: true`, all 4 difficulties valid |
+| Autoplay full matrix | `tools/selftest_autoplay_all.js` | **60 / 60** (15 songs × 4 diffs), 0 miss, full combos, grade S |
+| Offline / privacy audit | `tools/selftest_net.js` | `externalCount: 0`, `ok: true` |
+| Screenshots | `tools/screenshots.mjs` | 8 captures written (1080×1920 / 1280×720), all non-blank (169 KB–939 KB) |
+| FPS under 4× CPU throttle | `tools/perf_check.mjs` | **Inconclusive** — headless CDP port could not be reached (see §5) |
+
+### Notes on evidence
+- Core suite covers: i18n switch, `.chart` parsing, WAV encode+import, dedupe, IndexedDB persistence,
+  Rwandan filtering, search+genre, favorite toggle, key remap, settings save/load, playlist
+  shuffle/repeat, library export/import, editor place/export, theme switch, pause/resume with audio
+  suspend, star power ×2 scoring, score save + best detection.
+- Phase G suite covers: bulk import of 20 files, BPM detection within tolerance, 4 difficulty charts
+  per song, manual BPM correction + regenerate, Rwandan tab count, invalid-file failure handling,
+  random/shuffle playlist, ≥20-row persistence, score save + ranking.
+- The autoplay matrix runs every bundled song at every difficulty (all notes hit) and asserts full
+  combo / grade S, which exercises the full gameplay loop across all charts.
+- The network audit confirms the app makes **zero external requests** and functions offline.
+
+---
+
+## 3. What was delivered
+
+### Product / UX
+- Renamed in-app to **INJYANA TILES** (config, both languages, `<title>`, manifest).
+- **Two game modes**: Ubuzima (3 hearts) and Classic (1 miss), selectable in Settings and via `?mode=`.
+- Emigongo-style Rwandan visual motifs + `theme-rwanda`, neon theme retained.
+- Mobile-first: ≥48 px touch targets, safe-area insets, portrait layouts.
+
+### Monetization & growth
+- **Coins** earned from results, full combos and new bests; spent in the **Shop**.
+- Shop: song packs, **Remove Ads**, and **Momo / Airtel** payment buttons (mock provider).
+- **Leaderboard**, **Share** (WhatsApp / native / copy), **Referral** codes, **Redeem** codes.
+- **Artist Partner** screen + partner info; onboarding docs and revenue-share model.
+
+### Platform
+- **PWA**: manifest, service worker (offline shell + network-first navigation), installable,
+  update toast with Apply/Later, generated icons (192/512 + maskable + favicon).
+- **Offline-first**: no external requests; all state stored locally (IndexedDB + localStorage).
+
+### Documentation
+- `docs/01`–`docs/07` (vision, game design, UX/UI, artist partnership, monetization, growth/release,
+  privacy/compliance).
+- `TRACEABILITY.md` (plan → implementation + deviations), `NEEDS_REVIEW_RW.md`,
+  `PRIVACY_POLICY.md`, `DEPLOY.md`, `ARTIST_AGREEMENT_CHECKLIST.md`, `store/store-listing.md`.
+- Updated `README.md` (new name, features, PWA, docs map, testing).
+
+### Tooling
+- `tools/make_icons.mjs`, `tools/screenshots.mjs`, `tools/selftest_net.js`,
+  `tools/selftest_autoplay_all.js`, `tools/perf_check.mjs`, plus the existing harness and validators.
+
+---
+
+## 4. Intentional deviations from the plan
+
+| # | Plan | Implementation | Rationale |
+| --- | --- | --- | --- |
+| 1 | 4-lane "tiles" sketch | **5-lane** highway (green→orange) | Matches the existing engine and Clone Hero–style expectations; documented in `docs/02`/`TRACEABILITY.md`. |
+| 2 | Rock meter empties → fail | Rock meter is informational; **failure by mode** (3 lives / 1 miss) | Clearer, mode-driven difficulty; avoids double failure conditions. |
+| 3 | Real-time-only play | Test-only **clock override** hook in `js/audio.js` (`_setSongTimeOverride`) | Bundled songs are 90–135 s; a deterministic clock lets CI autoplay all 60 charts quickly. Hook is test-only and documented. |
+
+---
+
+## 5. Known limitations & placeholders (require human action before public release)
+
+1. **Kinyarwanda proof-reading** — new strings live in `js/i18n.js`; flagged in `NEEDS_REVIEW_RW.md`
+   for native-speaker review.
+2. **Partner contact + artist bios** — `CONFIG.partnerEmail` is `abahanzi@example.com`
+   (`partnerEmailIsPlaceholder: true`) and `js/artists.js` bios are invented placeholders.
+3. **Store identifiers** — `CONFIG.store.*` is empty; fill in per `DEPLOY.md` before submission.
+4. **Payments** — `MockPurchaseProvider` only; no real charge. Wire a real provider per `DEPLOY.md`.
+5. **FPS target (≥45 @ 4× throttle)** — the FPS probe (`tools/perf_check.mjs`) was **inconclusive in
+   this environment**: launching a second headless Chrome while another Chrome instance is running
+   prevented the remote-debugging port from opening. The game runs on `requestAnimationFrame` with
+   object pooling and a reduce-effects toggle, but the numeric target was **not verified by harness**.
+   Re-run `node tools/perf_check.mjs` on a machine with Chrome fully closed to obtain a number.
+6. **Icons/screenshots** are generated placeholders suitable for listing but should be art-directed
+   before store submission.
+
+---
+
+## 6. How to run & verify
+
+```bash
+# Serve
+py -3 -m http.server 8000
+
+# Core + integration
+node tools/headless_test.mjs "http://127.0.0.1:8000/index.html" --wait 5000 --eval "import('/tools/selftest.js').then(m=>m.run())"
+node tools/headless_test.mjs "http://127.0.0.1:8000/index.html" --wait 5000 --eval "import('/tools/selftest_g.js').then(m=>m.run())"
+
+# Charts, autoplay, offline
+node tools/validate_charts.mjs "http://127.0.0.1:8000/index.html"
+node tools/selftest_autoplay_all.js "http://127.0.0.1:8000/index.html"
+node tools/selftest_net.js "http://127.0.0.1:8000/index.html"
+```
+
+Open <http://localhost:8000/> to play. Kinyarwanda is the default language.
+
+---
+
+## 7. Conclusion
+
+The release candidate is **functionally complete and verified** for everything covered by the
+automated suites (boot, gameplay, import/analysis, charts, persistence, i18n, offline/PWA). The only
+open items are **human-in-the-loop** tasks (native-language review, real payment provider, store
+credentials, art) enumerated in §5, plus the unverified FPS number, which is an environment
+limitation rather than a known defect.

@@ -4,6 +4,11 @@ import * as library from './library.js';
 import * as audio from './audio.js';
 import * as editor from './editor.js';
 import * as input from './input.js';
+import * as progress from './progress.js';
+import * as share from './share.js';
+import * as artists from './artists.js';
+import { purchase } from './purchase.js';
+import { CONFIG, COIN_PACKS, PAYMENT_METHODS } from './config.js';
 
 let settings = null;
 let callbacks = {};
@@ -49,11 +54,18 @@ export function init(opts) {
     settings: document.getElementById('menu-settings'),
     calibration: document.getElementById('menu-calibration'),
     howtoplay: document.getElementById('menu-howtoplay'),
+    shop: document.getElementById('menu-shop'),
+    roadmap: document.getElementById('menu-roadmap'),
+    leaderboard: document.getElementById('menu-leaderboard'),
+    artist: document.getElementById('menu-artist'),
+    privacy: document.getElementById('menu-privacy'),
     hud: document.getElementById('hud'),
     pause: document.getElementById('pause-menu'),
     results: document.getElementById('results'),
     loading: document.getElementById('loading'),
-    toast: document.getElementById('toast')
+    toast: document.getElementById('toast'),
+    sheet: document.getElementById('sheet'),
+    updateToast: document.getElementById('update-toast')
   };
   input.setBindings(settings.bindings || undefined);
   window.__gapetiBindings = input.getBindings();
@@ -67,8 +79,14 @@ export function init(opts) {
   buildPause();
   buildResults();
   buildHud();
+  buildShop();
+  buildRoadmap();
+  buildLeaderboard();
+  buildArtist();
+  buildPrivacy();
   window.addEventListener('i18n:change', () => {
     buildMain(); buildLibrary(); buildImport(); buildSettings(); buildCalibration(); buildHowToPlay(); buildPause(); buildResults();
+    buildShop(); buildRoadmap(); buildLeaderboard(); buildArtist(); buildPrivacy();
     if (callbacks.onLanguageChange) callbacks.onLanguageChange();
   });
 }
@@ -102,13 +120,35 @@ export function showLoading(on) {
 /* ============ MAIN MENU ============ */
 function buildMain() {
   clear(dom.main);
-  const panel = el('div', { class: 'panel', style: { maxWidth: '440px', textAlign: 'center' } });
-  panel.appendChild(el('div', { class: 'game-title', text: i18n.t('gameTitle') }));
+  const panel = el('div', { class: 'panel', style: { maxWidth: '460px', textAlign: 'center' } });
+  const titleRow = el('div', { class: 'main-title-row' });
+  titleRow.appendChild(el('div', { class: 'game-title', text: i18n.t('gameTitle') }));
+  const coinPill = el('button', { class: 'coin-pill', title: i18n.t('shop'), onClick: () => { buildShop(); showScreen('menu-shop'); } });
+  coinPill.appendChild(el('span', { class: 'coin-ico', text: '\u25C9' }));
+  coinPill.appendChild(el('span', { text: String(progress.getCoins()) }));
+  titleRow.appendChild(coinPill);
+  panel.appendChild(titleRow);
   panel.appendChild(el('div', { class: 'game-sub', text: i18n.t('gameSubtitle') }));
+
+  // game mode (docs/02): Ubuzima lives vs Classic
+  const modeRow = el('div', { class: 'mode-toggle' });
+  [['lives', i18n.t('modeLives')], ['classic', i18n.t('modeClassic')]].forEach(([id, label]) => {
+    modeRow.appendChild(el('button', {
+      class: 'btn small' + (settings.gameMode === id ? ' active' : ''), text: label,
+      onClick: () => { settings.gameMode = id; save(); buildMain(); }
+    }));
+  });
+  panel.appendChild(modeRow);
+  panel.appendChild(el('div', { class: 'mode-hint', text: settings.gameMode === 'classic' ? i18n.t('modeClassicHint') : i18n.t('modeLivesHint') }));
+
   const list = el('div', { class: 'menu-list', style: { margin: '0 auto' } });
   const mk = (label, fn) => el('button', { class: 'btn', onClick: fn, text: label });
   list.appendChild(mk(i18n.t('play'), () => { filter.tab = 'all'; showScreen('menu-library'); refreshLibrary(); }));
   list.appendChild(mk(i18n.t('rwandanMusic'), () => { filter.tab = 'rwandan'; showScreen('menu-library'); refreshLibrary(); }));
+  list.appendChild(mk(i18n.t('shop'), () => { buildShop(); showScreen('menu-shop'); }));
+  list.appendChild(mk(i18n.t('leaderboard'), () => { buildLeaderboard(); showScreen('menu-leaderboard'); }));
+  list.appendChild(mk(i18n.t('artistPartner'), () => { buildArtist(); showScreen('menu-artist'); }));
+  list.appendChild(mk(i18n.t('roadmap'), () => { buildRoadmap(); showScreen('menu-roadmap'); }));
   list.appendChild(mk(i18n.t('import'), () => showScreen('menu-import')));
   list.appendChild(mk(i18n.t('editor'), () => { callbacks.openEditorPicker && callbacks.openEditorPicker(); }));
   list.appendChild(mk(i18n.t('settings'), () => { buildSettings(); showScreen('menu-settings'); }));
@@ -205,6 +245,10 @@ function renderSongGrid() {
     card.appendChild(coverFor(song));
     if (song.isRwandan) card.appendChild(el('div', { class: 'badge rw', text: 'RW' }));
     if (song.favorite) card.appendChild(el('div', { class: 'badge fav', text: '\u2605' }));
+    if (!progress.isSongUnlocked(song)) {
+      card.classList.add('locked');
+      card.appendChild(el('div', { class: 'badge lock', text: '\u25C9 ' + (song.unlockPrice || 0) }));
+    }
     const meta = el('div', { class: 'song-meta' });
     meta.appendChild(el('div', { class: 't', text: song.title }));
     meta.appendChild(el('div', { class: 'a', text: song.artist }));
@@ -253,10 +297,17 @@ function renderDetailBar(song) {
   });
   dom.detailBar.appendChild(diffWrap);
 
-  dom.detailBar.appendChild(el('button', {
-    class: 'btn primary', text: '\u25B6 ' + i18n.t('start'),
-    onClick: () => startSelected(song)
-  }));
+  if (progress.isSongUnlocked(song)) {
+    dom.detailBar.appendChild(el('button', {
+      class: 'btn primary', text: '\u25B6 ' + i18n.t('start'),
+      onClick: () => startSelected(song)
+    }));
+  } else {
+    dom.detailBar.appendChild(el('button', {
+      class: 'btn primary', text: '\u25C9 ' + i18n.t('unlock') + ' (' + (song.unlockPrice || 0) + ')',
+      onClick: () => { tryUnlockSong(song); }
+    }));
+  }
 
   const previewBtn = el('button', {
     class: 'btn small', text: '\uD83C\uDFA7 ' + i18n.t('preview'),
@@ -285,6 +336,18 @@ function renderDetailBar(song) {
   dom.detailBar.appendChild(el('button', {
     class: 'btn small', text: '\uD83D\uDD0D ' + i18n.t('analyze'),
     onClick: () => analyzeSong(song)
+  }));
+
+  const artistCard = artists.getArtistCard(song.artist);
+  if (artistCard) {
+    dom.detailBar.appendChild(el('button', {
+      class: 'btn small', text: '\uD83C\uDFB5 ' + i18n.t('artistCard'),
+      onClick: () => openArtistSheet(artistCard)
+    }));
+  }
+  dom.detailBar.appendChild(el('button', {
+    class: 'btn small', text: '\u21AA ' + i18n.t('share'),
+    onClick: () => shareSong(song)
   }));
 
   if (song.source !== 'demo') {
@@ -613,6 +676,63 @@ function buildSettings() {
   }));
   wrap.appendChild(libRow);
 
+  // game mode (docs/02)
+  const modeRow2 = el('div', { class: 'row between', style: { marginTop: '0.6rem' } });
+  modeRow2.appendChild(el('span', { text: i18n.t('gameMode') }));
+  const modeBtns = el('div', { class: 'row' });
+  [['lives', i18n.t('modeLives')], ['classic', i18n.t('modeClassic')]].forEach(([id, label]) => {
+    modeBtns.appendChild(el('button', {
+      class: 'btn small' + (settings.gameMode === id ? ' active' : ''), text: label,
+      onClick: () => { settings.gameMode = id; save(); buildSettings(); }
+    }));
+  });
+  modeRow2.appendChild(modeBtns);
+  wrap.appendChild(modeRow2);
+
+  // account (stub) + referral (Tumira inshuti)
+  wrap.appendChild(el('div', { style: { marginTop: '0.8rem', fontWeight: '700' }, text: i18n.t('account') }));
+  const acc = progress.getAccount();
+  const accRow = el('div', { class: 'row', style: { marginTop: '0.3rem' } });
+  const nameIn = el('input', { type: 'text', value: acc ? acc.name : '', maxlength: '24', class: 'grow', placeholder: i18n.t('playerName') });
+  accRow.appendChild(nameIn);
+  accRow.appendChild(el('button', {
+    class: 'btn small', text: i18n.t('save'), onClick: () => { progress.setAccountName(nameIn.value); showToast(i18n.t('saved')); }
+  }));
+  wrap.appendChild(accRow);
+
+  const refRow = el('div', { class: 'row', style: { marginTop: '0.4rem' } });
+  refRow.appendChild(el('span', { style: { fontFamily: 'monospace', fontWeight: '800' }, text: progress.getMyReferralCode() }));
+  refRow.appendChild(el('button', {
+    class: 'btn small', text: i18n.t('copy'), onClick: async () => {
+      try { await navigator.clipboard.writeText(progress.getMyReferralCode()); } catch (e) {}
+      showToast(i18n.t('copied'));
+    }
+  }));
+  wrap.appendChild(el('div', { style: { fontSize: '0.78rem', opacity: '0.7' }, text: i18n.t('referralHint', { n: CONFIG.referralReward }) }));
+  wrap.appendChild(refRow);
+
+  const redeemRow = el('div', { class: 'row', style: { marginTop: '0.3rem' } });
+  const codeIn = el('input', { type: 'text', class: 'grow', placeholder: i18n.t('enterCode'), maxlength: '12' });
+  redeemRow.appendChild(codeIn);
+  redeemRow.appendChild(el('button', {
+    class: 'btn small' + (progress.referralUsed() ? ' disabled' : ''), text: i18n.t('redeem'),
+    onClick: () => {
+      if (progress.referralUsed()) { showToast(i18n.t('referralAlready')); return; }
+      const r = progress.redeemReferral(codeIn.value);
+      if (r.ok) showToast('\u25C9 +' + r.reward + ' ' + i18n.t('coins'));
+      else showToast(i18n.t('referralInvalid'));
+      buildSettings();
+    }
+  }));
+  wrap.appendChild(redeemRow);
+
+  // privacy + about
+  const aboutRow = el('div', { class: 'row', style: { marginTop: '0.8rem' } });
+  aboutRow.appendChild(el('button', { class: 'btn small', text: '\uD83D\uDD12 ' + i18n.t('privacyPolicy'), onClick: () => { buildPrivacy(); showScreen('menu-privacy'); } }));
+  aboutRow.appendChild(el('button', { class: 'btn small', text: i18n.t('roadmap'), onClick: () => { buildRoadmap(); showScreen('menu-roadmap'); } }));
+  wrap.appendChild(aboutRow);
+  wrap.appendChild(el('div', { class: 'app-version', text: CONFIG.appName + ' v' + CONFIG.version + (progress.isVip() ? ' \u2022 VIP' : '') }));
+
   panel.appendChild(wrap);
   dom.settings.appendChild(panel);
 }
@@ -813,6 +933,14 @@ export function showResults(results, info = {}) {
   for (let i = 0; i < 5; i++) starStr += i < results.stars ? '\u2605' : '\u2606';
   dom.resultsPanel.appendChild(el('div', { class: 'stars', style: { color: '#f9e300' }, text: starStr }));
   if (info.isBest) dom.resultsPanel.appendChild(el('div', { class: 'newbest', text: '\u2b50 ' + i18n.t('newBest') }));
+  if (info.coinsEarned) {
+    dom.resultsPanel.appendChild(el('div', { class: 'coin-earned', text: '\u25C9 +' + info.coinsEarned + ' ' + i18n.t('coins') }));
+  }
+  if (results.gameMode === 'classic') {
+    dom.resultsPanel.appendChild(el('div', { class: 'mode-tag', text: i18n.t('modeClassic') }));
+  } else if (results.gameMode === 'lives') {
+    dom.resultsPanel.appendChild(el('div', { class: 'mode-tag', text: i18n.t('modeLives') + '  \u2665 ' + results.lives + '/' + results.livesMax }));
+  }
 
   const grid = el('div', { class: 'results-grid', style: { marginTop: '1rem' } });
   const item = (l, v) => el('div', { class: 'result-item' }, [el('div', { class: 'v', text: v }), el('div', { class: 'l', text: l })]);
@@ -829,6 +957,288 @@ export function showResults(results, info = {}) {
   if (info.hasPlaylist) btns.appendChild(el('button', { class: 'btn', text: i18n.t('next') + ' \u2192', onClick: () => callbacks.onNext && callbacks.onNext() }));
   btns.appendChild(el('button', { class: 'btn', text: i18n.t('menu'), onClick: () => callbacks.onMenu && callbacks.onMenu() }));
   dom.resultsPanel.appendChild(btns);
+
+  // share row (docs/02 phase 3)
+  const shareRow = el('div', { class: 'share-row' });
+  shareRow.appendChild(el('button', {
+    class: 'btn small share wa', text: '\uD83D\uDCAC ' + i18n.t('shareWhatsapp'),
+    onClick: () => { share.whatsappShare(share.resultShareText(results, i18n.t)); showToast(i18n.t('shareOpened')); }
+  }));
+  shareRow.appendChild(el('button', {
+    class: 'btn small', text: '\uD83D\uDCF7 ' + i18n.t('shareInstagram'),
+    onClick: async () => { const r = await share.copyLink(share.resultShareText(results, i18n.t)); showToast(r.ok ? i18n.t('linkCopied') : i18n.t('shareFail')); }
+  }));
+  shareRow.appendChild(el('button', {
+    class: 'btn small', text: '\uD83C\uDFB5 ' + i18n.t('shareTiktok'),
+    onClick: async () => { const r = await share.copyLink(share.resultShareText(results, i18n.t)); showToast(r.ok ? i18n.t('linkCopied') : i18n.t('shareFail')); }
+  }));
+  if (share.canNativeShare()) {
+    shareRow.appendChild(el('button', {
+      class: 'btn small', text: '\u21AA ' + i18n.t('share'),
+      onClick: () => share.shareNative({ text: share.resultShareText(results, i18n.t) })
+    }));
+  }
+  dom.resultsPanel.appendChild(shareRow);
+}
+
+/* ============ SHOP (docs/05) ============ */
+function buildShop() {
+  clear(dom.shop);
+  const panel = el('div', { class: 'panel', style: { maxWidth: '620px' } });
+  const header = el('div', { class: 'screen-header' });
+  header.appendChild(el('button', { class: 'btn small', text: '\u2190 ' + i18n.t('back'), onClick: () => showScreen('menu-main') }));
+  header.appendChild(el('h2', { text: i18n.t('shop') }));
+  header.appendChild(el('div', { class: 'grow' }));
+  header.appendChild(el('span', { class: 'coin-pill static', text: '\u25C9 ' + progress.getCoins() }));
+  panel.appendChild(header);
+  panel.appendChild(el('div', { class: 'notice', text: i18n.t('mockPurchaseNotice') }));
+
+  const grid = el('div', { class: 'pack-grid' });
+  purchase.getProducts().forEach((p) => {
+    const card = el('div', { class: 'pack-card' });
+    card.appendChild(el('div', { class: 'pack-coins', text: '\u25C9 ' + p.coins }));
+    if (p.bonus) card.appendChild(el('div', { class: 'pack-bonus', text: '+' + p.bonus + ' ' + i18n.t('bonus') }));
+    card.appendChild(el('div', { class: 'pack-price', text: p.priceRwf + ' RWF' }));
+    card.appendChild(el('button', {
+      class: 'btn primary', text: i18n.t('buy'),
+      onClick: () => doPurchase(p.id)
+    }));
+    grid.appendChild(card);
+  });
+  panel.appendChild(grid);
+
+  // Remove ads
+  const ra = purchase.getRemoveAdsProduct();
+  const raRow = el('div', { class: 'shop-row' });
+  raRow.appendChild(el('div', { class: 'grow' }, [
+    el('div', { style: { fontWeight: '700' }, text: progress.adsRemoved() ? '\u2713 ' + i18n.t('adsRemoved') : i18n.t('removeAds') }),
+    el('div', { style: { fontSize: '0.8rem', opacity: '0.7' }, text: i18n.t('removeAdsDesc') })
+  ]));
+  raRow.appendChild(el('div', { class: 'pack-price', text: ra.priceRwf + ' RWF' }));
+  raRow.appendChild(el('button', {
+    class: 'btn primary', text: i18n.t('buy'), onClick: () => doPurchase('remove_ads')
+  }));
+  panel.appendChild(raRow);
+
+  // Payment methods (mock, coming soon)
+  panel.appendChild(el('div', { class: 'shop-sub', text: i18n.t('payMethods') }));
+  const payRow = el('div', { class: 'row' });
+  PAYMENT_METHODS.forEach((m) => {
+    const b = el('button', {
+      class: 'btn small pay-btn', disabled: true,
+      text: m.icon + '  ' + i18n.t(m.labelKey) + '  \u2022  ' + i18n.t('comingSoon')
+    });
+    payRow.appendChild(b);
+  });
+  panel.appendChild(payRow);
+
+  dom.shop.appendChild(panel);
+}
+
+async function doPurchase(productId) {
+  const res = await purchase.purchase(productId, { method: 'mock' });
+  if (!res.ok) { showToast(i18n.t('purchaseFail')); return; }
+  if (res.coins) { progress.addCoins(res.coins); showToast('\u25C9 +' + res.coins + ' ' + i18n.t('coins')); }
+  if (res.removeAds) { progress.markAdsRemoved(); showToast(i18n.t('adsRemoved')); }
+  progress.recordEvent('purchase_mock', { productId });
+  buildShop();
+}
+
+/* ============ ROADMAP ("Vuba aha") ============ */
+function buildRoadmap() {
+  clear(dom.roadmap);
+  const panel = el('div', { class: 'panel', style: { maxWidth: '640px' } });
+  const header = el('div', { class: 'screen-header' });
+  header.appendChild(el('button', { class: 'btn small', text: '\u2190 ' + i18n.t('back'), onClick: () => showScreen('menu-main') }));
+  header.appendChild(el('h2', { text: i18n.t('roadmap') }));
+  panel.appendChild(header);
+
+  const items = i18n.t('roadmapItems');
+  const ul = el('ul', { class: 'help-list' });
+  (Array.isArray(items) ? items : [items]).forEach((txt) => ul.appendChild(el('li', { text: txt })));
+  panel.appendChild(ul);
+
+  // Sponsorship / artist-paid promotion (docs/06 section 6)
+  panel.appendChild(el('div', { class: 'shop-sub', text: i18n.t('sponsorTitle') }));
+  panel.appendChild(el('div', { class: 'notice', text: i18n.t('sponsorText') }));
+  panel.appendChild(el('button', {
+    class: 'btn', text: i18n.t('artistPartner'),
+    onClick: () => { buildArtist(); showScreen('menu-artist'); }
+  }));
+  dom.roadmap.appendChild(panel);
+}
+
+/* ============ LEADERBOARD (local) ============ */
+async function buildLeaderboard() {
+  clear(dom.leaderboard);
+  const panel = el('div', { class: 'panel', style: { maxWidth: '640px' } });
+  const header = el('div', { class: 'screen-header' });
+  header.appendChild(el('button', { class: 'btn small', text: '\u2190 ' + i18n.t('back'), onClick: () => showScreen('menu-main') }));
+  header.appendChild(el('h2', { text: i18n.t('leaderboard') }));
+  panel.appendChild(header);
+  panel.appendChild(el('div', { class: 'notice', text: i18n.t('leaderboardNotice') }));
+
+  const rows = await progress.getLocalLeaderboard(20);
+  if (!rows.length) {
+    panel.appendChild(el('div', { class: 'notice', text: i18n.t('leaderboardEmpty') }));
+  } else {
+    const table = el('div', { class: 'lb-table' });
+    rows.forEach((r) => {
+      const row = el('div', { class: 'lb-row' + (r.rank <= 3 ? ' top' : '') });
+      row.appendChild(el('div', { class: 'lb-rank', text: '#' + r.rank }));
+      const mid = el('div', { class: 'lb-mid' });
+      mid.appendChild(el('div', { class: 'lb-song', text: r.songTitle }));
+      mid.appendChild(el('div', { class: 'lb-sub', text: r.name + '  •  ' + i18n.t(r.difficulty.toLowerCase()) }));
+      row.appendChild(mid);
+      row.appendChild(el('div', { class: 'lb-score', text: String(r.score) }));
+      table.appendChild(row);
+    });
+    panel.appendChild(table);
+  }
+  dom.leaderboard.appendChild(panel);
+}
+
+/* ============ ARTIST CARD + PARTNER SHEET (docs/04) ============ */
+function buildArtist() {
+  clear(dom.artist);
+  const panel = el('div', { class: 'panel', style: { maxWidth: '640px' } });
+  const header = el('div', { class: 'screen-header' });
+  header.appendChild(el('button', { class: 'btn small', text: '\u2190 ' + i18n.t('back'), onClick: () => showScreen('menu-main') }));
+  header.appendChild(el('h2', { text: i18n.t('artistPartner') }));
+  panel.appendChild(header);
+
+  const info = el('div', { class: 'notice' });
+  info.appendChild(el('p', { text: i18n.getCurrentLanguage() === 'rw' ? artists.PARTNER_INFO.pitchRw : artists.PARTNER_INFO.pitchEn }));
+  info.appendChild(el('div', { style: { marginTop: '0.5rem' }, text: i18n.t('revenueShare') + ': ' + artists.PARTNER_INFO.revenueShare }));
+  panel.appendChild(info);
+
+  const emailRow = el('div', { class: 'shop-row' });
+  emailRow.appendChild(el('div', { class: 'grow' }, [
+    el('div', { style: { fontWeight: '700' }, text: i18n.t('contactEmail') }),
+    el('a', { class: 'email-link', href: 'mailto:' + artists.PARTNER_INFO.email, text: artists.PARTNER_INFO.email })
+  ]));
+  emailRow.appendChild(el('button', {
+    class: 'btn small', text: '\u2398 ' + i18n.t('copy'),
+    onClick: async () => {
+      try { await navigator.clipboard.writeText(artists.PARTNER_INFO.email); } catch (e) {}
+      showToast(i18n.t('copied'));
+    }
+  }));
+  panel.appendChild(emailRow);
+  if (artists.PARTNER_INFO.isPlaceholder) {
+    panel.appendChild(el('div', { class: 'placeholder-warn', text: i18n.t('placeholderEmailWarn') }));
+  }
+
+  panel.appendChild(el('div', { class: 'shop-sub', text: i18n.t('bundledArtists') }));
+  const cards = artists.getArtistCards();
+  const grid = el('div', { class: 'artist-grid' });
+  cards.forEach((c) => {
+    const card = el('div', { class: 'artist-card', style: { borderColor: c.color }, onClick: () => openArtistSheet(c) });
+    card.appendChild(el('div', { class: 'artist-avatar', style: { background: c.color }, text: (c.name[0] || '?') }));
+    card.appendChild(el('div', { class: 'artist-name', text: c.name }));
+    card.appendChild(el('div', { class: 'artist-style', text: c.style }));
+    card.appendChild(el('div', { class: 'artist-count', text: c.songCount + ' ' + i18n.t('songs') }));
+    grid.appendChild(card);
+  });
+  panel.appendChild(grid);
+  dom.artist.appendChild(panel);
+}
+
+function openArtistSheet(card) {
+  clear(dom.sheet);
+  const box = el('div', { class: 'sheet-box' });
+  box.appendChild(el('div', { class: 'sheet-handle' }));
+  const head = el('div', { class: 'artist-sheet-head' });
+  head.appendChild(el('div', { class: 'artist-avatar big', style: { background: card.color }, text: (card.name[0] || '?') }));
+  const hinfo = el('div');
+  hinfo.appendChild(el('div', { class: 'sheet-title', text: card.name }));
+  hinfo.appendChild(el('div', { class: 'artist-style', text: card.style }));
+  head.appendChild(hinfo);
+  box.appendChild(head);
+  box.appendChild(el('p', { style: { opacity: '0.85' }, text: card.bio }));
+  const ul = el('ul', { class: 'help-list' });
+  card.songs.forEach((s) => ul.appendChild(el('li', { text: s.title + '  (' + s.genre + ', ' + s.bpm + ' BPM)' })));
+  box.appendChild(ul);
+  box.appendChild(el('button', { class: 'btn primary', text: i18n.t('close'), onClick: closeSheet }));
+  dom.sheet.appendChild(box);
+  dom.sheet.classList.add('active');
+}
+
+function closeSheet() {
+  dom.sheet.classList.remove('active');
+  clear(dom.sheet);
+}
+
+/* ============ PRIVACY POLICY (docs/07) ============ */
+function buildPrivacy() {
+  clear(dom.privacy);
+  const panel = el('div', { class: 'panel', style: { maxWidth: '680px' } });
+  const header = el('div', { class: 'screen-header' });
+  header.appendChild(el('button', { class: 'btn small', text: '\u2190 ' + i18n.t('back'), onClick: () => { buildSettings(); showScreen('menu-settings'); } }));
+  header.appendChild(el('h2', { text: i18n.t('privacyPolicy') }));
+  panel.appendChild(header);
+  const body = el('div', { class: 'privacy-body' });
+  const lines = i18n.getCurrentLanguage() === 'rw' ? PRIVACY_RW : PRIVACY_EN;
+  lines.forEach((p) => body.appendChild(el('p', { text: p })));
+  panel.appendChild(body);
+  dom.privacy.appendChild(panel);
+}
+
+const PRIVACY_EN = [
+  'INJYANA TILES runs entirely on your device. It does not collect, transmit or sell personal data.',
+  'No account is required. The optional account is a local guest profile stored only in your browser.',
+  'Library, charts, scores, coins, unlocks and analytics counters are stored locally (localStorage and IndexedDB) and never uploaded.',
+  'The app makes no network requests while you play. Songs are bundled or imported by you and stay on your device.',
+  'In-app purchases shown in the Shop are mock/disabled in this build. No payment is taken and no payment data is handled.',
+  'Removing the app or clearing browser data erases all locally stored progress.',
+  'Contact: see the artist/partner page for the maintainer email.'
+];
+
+const PRIVACY_RW = [
+  'INJYANA TILES ikorera kuri telefone cyangwa mudasobwa yawe gusa. Nta makuru bwite ikusanya, iyohereza cyangwa igurisha.',
+  'Nta konti isabwa. Konti ihari ni iy\u2019agateganyo (guest) ibikwa mu mushakisho wawe gusa.',
+  'Isomero, ibyapa, amanota, uduceri, ibyafunguwe n\u2019ibarura byose bibikwa aha (localStorage na IndexedDB) kandi ntibyoherezwa ahandi.',
+  'Porogaramu ntabwo ikora ubusabe bw\u2019urusobe mu gihe ukinisha. Indirimbo ziri muri porogaramu cyangwa uzazanye ziguma kuri mudasobwa yawe.',
+  'Ubwishyu bugaragara mu Iduka ni ibigereranyo (mock) muri iyi verisiyo. Nta mafaranga yishyurwa kandi nta makuru y\u2019ubwishyu akoreshwa.',
+  'Gusiba porogaramu cyangwa gusiba amakuru y\u2019umushakisho bisenya aho byose byari bibikiwe.',
+  'Twandikire: reba urupapuro rw\u2019umuhanzi/umufatanyabikorwa ku imeyili.'
+];
+
+/* ============ UPDATE TOAST (PWA) ============ */
+export function showUpdateToast(onUpdate) {
+  if (!dom.updateToast) return;
+  clear(dom.updateToast);
+  const box = el('div', { class: 'update-box' });
+  box.appendChild(el('span', { text: i18n.t('updateAvailable') }));
+  box.appendChild(el('button', { class: 'btn small primary', text: i18n.t('update'), onClick: () => { clear(dom.updateToast); dom.updateToast.classList.remove('active'); onUpdate && onUpdate(); } }));
+  box.appendChild(el('button', { class: 'btn small', text: i18n.t('later'), onClick: () => { clear(dom.updateToast); dom.updateToast.classList.remove('active'); } }));
+  dom.updateToast.appendChild(box);
+  dom.updateToast.classList.add('active');
+}
+
+/* ============ song unlock / share helpers ============ */
+function tryUnlockSong(song) {
+  const price = song.unlockPrice || 0;
+  const res = progress.unlockSong(song.id, price);
+  if (res.ok) {
+    showToast(i18n.t('unlocked'));
+    renderSongGrid();
+    renderDetailBar(song);
+  } else {
+    showToast(i18n.t('notEnoughCoins'));
+    buildShop();
+    showScreen('menu-shop');
+  }
+}
+
+async function shareSong(song) {
+  const text = i18n.t('shareSongText', { song: song.title, artist: song.artist });
+  if (share.canNativeShare()) {
+    const r = await share.shareNative({ title: song.title, text });
+    if (r.ok) return;
+  }
+  const r = await share.copyLink(text);
+  showToast(r.ok ? i18n.t('linkCopied') : i18n.t('shareFail'));
 }
 
 /* ============ HUD ============ */
@@ -882,3 +1292,8 @@ export function goLibrary() { showScreen('menu-library'); refreshLibrary(); }
 export function goHud() { showScreen('hud'); }
 export function goPause() { showScreen('pause-menu'); }
 export function goResults() { showScreen('results'); }
+export function goShop() { buildShop(); showScreen('menu-shop'); }
+export function goRoadmap() { buildRoadmap(); showScreen('menu-roadmap'); }
+export function goLeaderboard() { buildLeaderboard(); showScreen('menu-leaderboard'); }
+export function goArtist() { buildArtist(); showScreen('menu-artist'); }
+export function goPrivacy() { buildPrivacy(); showScreen('menu-privacy'); }

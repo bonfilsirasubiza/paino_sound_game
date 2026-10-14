@@ -54,6 +54,8 @@ const chrome = spawn(chromePath, [
   '--no-first-run',
   '--no-default-browser-check',
   '--disable-gpu',
+  '--no-sandbox',
+  '--remote-allow-origins=*',
   '--disable-extensions',
   '--mute-audio',
   '--autoplay-policy=no-user-gesture-required',
@@ -80,7 +82,7 @@ function send(method, params = {}) {
 }
 
 async function waitForEndpoint() {
-  for (let i = 0; i < 60; i++) {
+  for (let i = 0; i < 200; i++) {
     try {
       const res = await fetch(`http://127.0.0.1:${port}/json/version`);
       if (res.ok) return await res.json();

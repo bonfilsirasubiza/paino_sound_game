@@ -21,6 +21,7 @@ export function demoSongs() {
     artist: cfg.artist,
     album: '',
     genre: cfg.genre,
+    feel: cfg.feel,
     bpm: cfg.bpm,
     offset: 0,
     duration: null,
@@ -31,7 +32,9 @@ export function demoSongs() {
     demoIndex: i,
     hasAudio: true,
     charts: null,
-    size: 0
+    size: 0,
+    license: 'original',
+    unlockPrice: cfg.unlockPrice || 0
   }));
 }
 

@@ -93,7 +93,13 @@ export function resumeSong() {
 export function isPlaying() { return _playing && !_paused; }
 export function isPaused() { return _paused; }
 
+// Test-only override so the headless harness can drive a deterministic clock
+// (see tools/selftest_autoplay_all.js). Never set in production.
+let _songTimeOverride = null;
+export function _setSongTimeOverride(v) { _songTimeOverride = v; }
+
 export function songTime() {
+  if (_songTimeOverride !== null) return _songTimeOverride;
   const c = getContext();
   if (!_playing) return 0;
   return c.currentTime - _startCtx + _startOffset;
@@ -185,10 +191,35 @@ function mulberry32(a) {
 // pentatonic scale (major pentatonic) frequencies around C
 const PENTA = [261.63, 293.66, 329.63, 392.0, 440.0, 523.25, 587.33, 659.25, 783.99, 880.0];
 
+/* Per-feel arrangement patterns. All original synthesizer content. */
+const FEELS = {
+  ingoma:    { kick: [0, 1, 2, 3], low: [0.5, 1.25, 2.5, 3.75], highCount: 8, shaker: 16, clap: [2], notes: 4 },
+  inanga:    { kick: [0, 2], low: [1, 3], highCount: 0, shaker: 8, clap: [], notes: 8, arp: true, soft: true },
+  umuduri:   { kick: [0, 1.5, 2, 3], low: [1, 3], highCount: 4, shaker: 8, clap: [2], notes: 6 },
+  amakondera:{ kick: [0, 2], low: [1, 3], highCount: 2, shaker: 4, clap: [], notes: 4, sustain: true },
+  afro:      { kick: [0, 1.5, 2, 3.5], low: [1, 3], highCount: 4, shaker: 8, clap: [1, 3], notes: 6 },
+  gospel:    { kick: [0, 2], low: [1, 3], highCount: 4, shaker: 8, clap: [1, 3], notes: 6, skipHighAlt: true },
+  modern:    { kick: [0, 1, 2, 3], low: [1, 3], highCount: 4, shaker: 16, clap: [1, 3], notes: 6 }
+};
+
+/* 15 original synthesizer songs. Data only; rendered by the same engine.
+   unlockPrice is in coins (0 = free / starter). */
 export const DEMO_CONFIGS = [
-  { id: 'demo1', title: 'Ingoma Yacu', artist: 'Gapeti Ensemble', genre: 'Traditional', bpm: 100, bars: 40, seed: 1234, vibe: 'ingoma' },
-  { id: 'demo2', title: 'Kigali Nights', artist: 'Amahoro Beats', genre: 'Afrobeat', bpm: 120, bars: 48, seed: 98765, vibe: 'afro' },
-  { id: 'demo3', title: 'Amahoro Anthem', artist: 'Inanga Project', genre: 'Gospel', bpm: 140, bars: 56, seed: 555, vibe: 'gospel' }
+  { id: 'demo1',  title: 'Ingoma Yacu',       artist: 'Gapeti Ensemble',    genre: 'Traditional', feel: 'ingoma',    bpm: 100, bars: 40, seed: 1234,  root: 261.63, unlockPrice: 0 },
+  { id: 'demo2',  title: 'Kigali Nights',     artist: 'Amahoro Beats',      genre: 'Afrobeat',    feel: 'afro',      bpm: 120, bars: 48, seed: 98765, root: 293.66, unlockPrice: 0 },
+  { id: 'demo3',  title: 'Amahoro Anthem',    artist: 'Inanga Project',     genre: 'Gospel',      feel: 'gospel',    bpm: 140, bars: 56, seed: 555,   root: 261.63, unlockPrice: 0 },
+  { id: 'demo4',  title: 'Umuduri w\'Ijoro',  artist: 'Umuseke Trio',       genre: 'Gakondo',     feel: 'umuduri',   bpm: 96,  bars: 36, seed: 2024,  root: 220.00, unlockPrice: 120 },
+  { id: 'demo5',  title: 'Inanga y\'U Rwanda',artist: 'Inanga Project',     genre: 'Traditional', feel: 'inanga',    bpm: 80,  bars: 32, seed: 4242,  root: 246.94, unlockPrice: 120 },
+  { id: 'demo6',  title: 'Amakondera',        artist: 'Abakondera',         genre: 'Traditional', feel: 'amakondera',bpm: 72,  bars: 40, seed: 777,   root: 233.08, unlockPrice: 150 },
+  { id: 'demo7',  title: 'Ikirenga',          artist: 'Kigali Waves',       genre: 'Afrobeat',    feel: 'modern',    bpm: 128, bars: 44, seed: 31337, root: 311.13, unlockPrice: 150 },
+  { id: 'demo8',  title: 'Igitangaza',        artist: 'Amahoro Beats',      genre: 'Gospel',      feel: 'gospel',    bpm: 132, bars: 48, seed: 606,   root: 261.63, unlockPrice: 180 },
+  { id: 'demo9',  title: 'Umuhigo',           artist: 'Gapeti Ensemble',    genre: 'Traditional', feel: 'ingoma',    bpm: 108, bars: 40, seed: 909,   root: 196.00, unlockPrice: 180 },
+  { id: 'demo10', title: 'Intore',            artist: 'Intore Drummers',    genre: 'Traditional', feel: 'ingoma',    bpm: 116, bars: 44, seed: 1212,  root: 174.61, unlockPrice: 200 },
+  { id: 'demo11', title: 'Ibihe',             artist: 'Umuseke Trio',       genre: 'Gakondo',     feel: 'umuduri',   bpm: 88,  bars: 34, seed: 3434,  root: 261.63, unlockPrice: 200 },
+  { id: 'demo12', title: 'Urugendo',          artist: 'Kigali Waves',       genre: 'Afrobeat',    feel: 'afro',      bpm: 124, bars: 44, seed: 5656,  root: 349.23, unlockPrice: 220 },
+  { id: 'demo13', title: 'Ikimenyetso',       artist: 'Inanga Project',     genre: 'Traditional', feel: 'inanga',    bpm: 76,  bars: 30, seed: 7878,  root: 220.00, unlockPrice: 220 },
+  { id: 'demo14', title: 'Amahoro',           artist: 'Abakondera',         genre: 'Gospel',      feel: 'amakondera',bpm: 84,  bars: 34, seed: 2468,  root: 246.94, unlockPrice: 250 },
+  { id: 'demo15', title: 'Isangano',          artist: 'Kigali Waves',       genre: 'Afrobeat',    feel: 'modern',    bpm: 130, bars: 46, seed: 1357,  root: 277.18, unlockPrice: 250 }
 ];
 
 function writeEnv(data, start, dur, peak, decay, sr) {
@@ -313,74 +344,69 @@ function addBass(data, t, dur, freq, sr, peak = 0.4) {
   }
 }
 
-// Compose a demo: returns { events, duration, bpm }
+// Compose a demo: returns { events, duration, bpm, cfg }
 export function composeDemo(index) {
   const cfg = DEMO_CONFIGS[index];
+  const feel = FEELS[cfg.feel] || FEELS.ingoma;
   const bpm = cfg.bpm;
   const beat = 60 / bpm;
   const bars = cfg.bars;
   const rand = mulberry32(cfg.seed);
   const events = []; // { time, kind, lane, priority, freq, dur }
-  let leadIdx = 0;
+
+  // transpose the pentatonic scale into this song's key
+  const ratio = (cfg.root || 261.63) / 261.63;
+  const SCALE = PENTA.map((f) => f * ratio);
 
   for (let b = 0; b < bars; b++) {
     const barT = b * 4 * beat;
-    const section = Math.floor(b / 8) % 4; // evolving arrangement
+    const section = Math.floor(b / 8) % 4;
     const intensity = [0.7, 1.0, 0.85, 1.15][section];
 
     // kick pattern
-    const kicks = cfg.vibe === 'ingoma' ? [0, 1, 2, 3] : cfg.vibe === 'afro' ? [0, 1.5, 2, 3.5] : [0, 2];
-    kicks.forEach((k) => {
+    feel.kick.forEach((k) => {
       events.push({ time: barT + k * beat, kind: 'kick', lane: 0, priority: k % 1 === 0 ? 0 : 1 });
     });
 
-    // low drum (ingoma) accents
-    const lowHits = cfg.vibe === 'ingoma' ? [0.5, 1.25, 2.5, 3.75] : [1, 3];
-    lowHits.forEach((k, i) => {
+    // low drum accents
+    feel.low.forEach((k, i) => {
       events.push({ time: barT + k * beat, kind: 'low', lane: 1, priority: i % 2 === 0 ? 0 : 2 });
     });
 
     // high drum patterns
-    const highCount = cfg.vibe === 'ingoma' ? 8 : 4;
+    const highCount = feel.highCount;
     for (let h = 0; h < highCount; h++) {
       const sub = h / highCount;
-      if (cfg.vibe === 'gospel' && h % 2 === 1) continue;
-      events.push({
-        time: barT + sub * 4 * beat,
-        kind: 'high',
-        lane: 3,
-        priority: (h % 2 === 0) ? 0 : 2
-      });
+      if (feel.skipHighAlt && h % 2 === 1) continue;
+      events.push({ time: barT + sub * 4 * beat, kind: 'high', lane: 3, priority: (h % 2 === 0) ? 0 : 2 });
     }
 
     // shakers (8ths -> 16ths when intense)
-    const shCount = intensity > 1 ? 16 : 8;
+    const shCount = intensity > 1 ? Math.max(feel.shaker, 16) : feel.shaker;
     for (let s = 0; s < shCount; s++) {
       const sub = s / shCount;
-      events.push({
-        time: barT + sub * 4 * beat,
-        kind: 'shaker',
-        lane: 4,
-        priority: (s % 2 === 0) ? 1 : 3
-      });
+      events.push({ time: barT + sub * 4 * beat, kind: 'shaker', lane: 4, priority: (s % 2 === 0) ? 1 : 3 });
     }
 
-    // claps on 2 and 4
-    if (cfg.vibe !== 'ingoma') {
-      [1, 3].forEach((k) => {
-        events.push({ time: barT + k * beat, kind: 'clap', lane: 2, priority: 0 });
-      });
-    } else {
-      events.push({ time: barT + 2 * beat, kind: 'clap', lane: 2, priority: 0 });
-    }
+    // claps
+    feel.clap.forEach((k) => {
+      events.push({ time: barT + k * beat, kind: 'clap', lane: 2, priority: 0 });
+    });
 
-    // melody: pentatonic line, one or two notes per beat
-    const notesThisBar = cfg.vibe === 'ingoma' ? 4 : 6;
+    // melody
+    const notesThisBar = feel.notes;
     for (let m = 0; m < notesThisBar; m++) {
       const sub = (m + (b % 2 ? 0.5 : 0)) / notesThisBar;
       if (sub >= 1) continue;
-      const nf = PENTA[Math.floor(rand() * PENTA.length)];
-      const dur = beat * (0.4 + rand() * 0.6);
+      let nf;
+      if (feel.arp) {
+        // inanga-style flowing arpeggio
+        const step = (b * notesThisBar + m) % (SCALE.length);
+        nf = SCALE[(b % 2 === 0) ? step : SCALE.length - 1 - step];
+      } else {
+        nf = SCALE[Math.floor(rand() * SCALE.length)];
+      }
+      const dur = feel.sustain ? beat * (1.6 + rand() * 1.6) : beat * (0.4 + rand() * 0.6);
       const lane = 2 + (rand() < 0.25 ? 1 : 0) - (rand() < 0.15 ? 1 : 0);
       events.push({
         time: barT + sub * 4 * beat,
@@ -390,13 +416,12 @@ export function composeDemo(index) {
         freq: nf,
         dur
       });
-      leadIdx++;
     }
 
     // bass root
-    events.push({ time: barT, kind: 'bass', lane: 0, priority: 2, freq: PENTA[(b % 4)] / 4, dur: beat * 3.5 });
-    if (cfg.vibe === 'afro') {
-      events.push({ time: barT + 2 * beat, kind: 'bass', lane: 0, priority: 3, freq: PENTA[(b % 4)] / 2, dur: beat * 1.5 });
+    events.push({ time: barT, kind: 'bass', lane: 0, priority: 2, freq: SCALE[(b % 4)] / 4, dur: beat * 3.5 });
+    if (cfg.feel === 'afro' || cfg.feel === 'modern') {
+      events.push({ time: barT + 2 * beat, kind: 'bass', lane: 0, priority: 3, freq: SCALE[(b % 4)] / 2, dur: beat * 1.5 });
     }
   }
 

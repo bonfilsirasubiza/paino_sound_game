@@ -8,6 +8,8 @@ import * as library from './library.js';
 import * as input from './input.js';
 import * as editor from './editor.js';
 import * as analyzer from './analyzer.js';
+import * as progress from './progress.js';
+import { CONFIG } from './config.js';
 
 const DEFAULT_SETTINGS = {
   bindings: ['KeyA', 'KeyS', 'KeyD', 'KeyF', 'KeyG'],
@@ -21,11 +23,12 @@ const DEFAULT_SETTINGS = {
   noFail: false,
   leftHanded: false,
   theme: 'neon',
-  language: 'en',
+  language: 'rw',
   showFPS: false,
   reduceEffects: false,
   screenShake: true,
   difficulty: 'normal',
+  gameMode: 'lives',
   shuffle: false,
   repeat: false
 };
@@ -60,6 +63,11 @@ function applySettings() {
 }
 
 async function handleStartGame({ song, difficulty, playlist: pl, index = 0 }) {
+  if (!progress.isSongUnlocked(song)) {
+    ui.showToast(i18n.t('songLocked'));
+    ui.goShop();
+    return;
+  }
   ui.showLoading(true);
   try {
     const buffer = await library.getSongBuffer(song);
@@ -93,7 +101,9 @@ async function handleStartGame({ song, difficulty, playlist: pl, index = 0 }) {
 
 async function handleEnd(results) {
   const { isBest } = (await game.saveResult(results)) || {};
-  ui.showResults(results, { isBest, hasPlaylist: !!(playlist && playlist.length > 1) });
+  let coinsEarned = 0;
+  try { coinsEarned = progress.grantRunReward(results); } catch (e) { coinsEarned = 0; }
+  ui.showResults(results, { isBest, hasPlaylist: !!(playlist && playlist.length > 1), coinsEarned });
   ui.goResults();
 }
 
@@ -231,10 +241,14 @@ async function init() {
   if (params.get('lang')) { settings.language = params.get('lang'); i18n.setLanguage(settings.language); }
   if (params.get('nofail') === '1') settings.noFail = true;
   if (params.get('speed')) { settings.noteSpeed = parseFloat(params.get('speed')) || 5; }
+  if (params.get('mode')) settings.gameMode = params.get('mode') === 'classic' ? 'classic' : 'lives';
 
   await library.loadLibrary();
   ui.refreshLibrary();
   ui.showScreen('menu-main');
+
+  progress.recordEvent('app_open', { version: CONFIG.version });
+  setupPWA();
 
   requestAnimationFrame(mainLoop);
   window.__gapetiReady = true;
@@ -254,6 +268,26 @@ async function init() {
 
 function rebuildForLang() {
   // UI rebuilds itself on i18n:change
+}
+
+/* ---------- PWA: service worker + update toast ---------- */
+function setupPWA() {
+  if (!('serviceWorker' in navigator)) return;
+  if (location.protocol === 'file:') return;
+  navigator.serviceWorker.register('./sw.js').then((reg) => {
+    reg.addEventListener('updatefound', () => {
+      const nw = reg.installing;
+      if (!nw) return;
+      nw.addEventListener('statechange', () => {
+        if (nw.state === 'installed' && navigator.serviceWorker.controller) {
+          ui.showUpdateToast(() => {
+            try { reg.waiting && reg.waiting.postMessage({ type: 'SKIP_WAITING' }); } catch (e) {}
+            navigator.serviceWorker.addEventListener('controllerchange', () => location.reload());
+          });
+        }
+      });
+    });
+  }).catch(() => { /* offline / unsupported */ });
 }
 
 function openEditorFor(song) {
