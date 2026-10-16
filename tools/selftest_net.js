@@ -1,4 +1,4 @@
-// Browser-side network audit for INJYANA TILES.
+// Browser-side network audit for ISHEMA Piano Beatz.
 // Run via the headless harness:
 //   node tools/headless_test.mjs "http://127.0.0.1:8000/index.html" --wait 5000 \
 //     --eval "import('/tools/selftest_net.js').then(m=>m.run())"

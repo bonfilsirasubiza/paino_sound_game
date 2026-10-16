@@ -9,16 +9,16 @@
 
 ## Product
 
-**INJYANA TILES** — a Rwandan rhythm game. Five falling "tiles" travel down a
+**ISHEMA Piano Beatz** — a Rwandan rhythm game. Five falling "tiles" travel down a
 highway; the player taps/keys the lane in time with the melody. The aesthetic
 is built on **imigongo** (geometric painted-panel) motifs and **Intore** dance
 energy, with the Rwandan flag palette (blue, yellow, green) available as a
 theme.
 
-The product name used everywhere in the shipped build is **INJYANA TILES**
-(`CONFIG.appName`). The historical engine/repo name is "Gapeti"; some internal
-identifiers (e.g. `gapeti_settings_v1`) retain that name for storage-backwards
-compatibility and must **not** be renamed without a migration.
+The product name used everywhere in the shipped build is **ISHEMA Piano Beatz**
+(`CONFIG.appName`). The game previously shipped as **"INJYANA TILES"**; the
+rename migrates old progress, songs and scores forward automatically (see doc 07
+and `TRACEABILITY.md`).
 
 ## Goals
 
@@ -53,6 +53,6 @@ The app records a small, **on-device only** analytics log
 
 The very first plan sketch described a **4-lane** tiles game. The shipped
 engine is a **5-lane** highway (green/red/yellow/blue/orange), inherited from
-the existing Gapeti engine, because the extra lane gives better charting for
+the project's existing engine, because the extra lane gives better charting for
 melodic Rwandan music. This is a deliberate deviation, tracked in
 `TRACEABILITY.md`.

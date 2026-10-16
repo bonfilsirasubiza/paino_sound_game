@@ -63,26 +63,24 @@ const STAGE_A = { neon: '#0b1020', rwanda: '#031a4d' };
 const STAGE_B = { neon: '#050608', rwanda: '#02060f' };
 
 function geom() {
+  // Vertical board: lanes are straight, top-to-bottom columns (no perspective).
   const hitLineY = H - Math.max(70, Math.min(110, H * 0.14));
-  const horizonY = H * 0.30;
-  const halfAtHit = Math.min(W * 0.42, H * 0.34, 340);
-  const halfAtHorizon = halfAtHit * 0.3;
-  return { hitLineY, horizonY, halfAtHit, halfAtHorizon, centerX: W / 2 };
+  const halfAtHit = Math.min(W * 0.44, 360);
+  return { hitLineY, horizonY: 0, halfAtHit, halfAtHorizon: halfAtHit, centerX: W / 2 };
 }
 
 function spawnAheadTime(noteSpeed, diffSpeedMul) {
-  const base = 2.6 - (noteSpeed - 1) * 0.2;
-  return Math.max(0.55, base) / (diffSpeedMul || 1);
+  // Noticeably slower tiles: longer approach time from the top to the hit line.
+  const base = 4.0 - (noteSpeed - 1) * 0.25;
+  return Math.max(0.8, base) / (diffSpeedMul || 1);
 }
 
+// Returns the normalised travel position 0..1 (0 = spawn at top, 1 = hit line).
 function scaleAt(delta, spawnAhead) {
-  const D = 6;
   let p = 1 - delta / spawnAhead;
-  if (p < -0.25) p = -0.25;
-  const z = 1 + (D - 1) * (1 - p);
-  if (z < 0.35) return 1.25;
-  const s = 1 / z;
-  return Math.min(1.25, s);
+  if (p < -0.15) p = -0.15;
+  if (p > 1.15) p = 1.15;
+  return p;
 }
 
 function laneNorm(lane) {
@@ -265,10 +263,10 @@ function drawLaneHighlights(g, s) {
   }
 }
 
-function noteScreenPos(g, lane, scale) {
+function noteScreenPos(g, lane, p) {
   const norm = laneNorm(lane);
-  const x = g.centerX + norm * g.halfAtHit * scale;
-  const y = g.horizonY + (g.hitLineY - g.horizonY) * scale;
+  const x = g.centerX + norm * g.halfAtHit;
+  const y = g.horizonY + (g.hitLineY - g.horizonY) * p;
   return { x, y };
 }
 
@@ -290,8 +288,7 @@ function drawSustainsAndNotes(g, s) {
     const sEnd = scaleAt(endDelta, spawnAhead);
     const pStart = noteScreenPos(g, n.lane, sStart);
     const pEnd = noteScreenPos(g, n.lane, sEnd);
-    const wStart = laneW * sStart * 0.62;
-    const wEnd = laneW * sEnd * 0.62;
+    const w = laneW * 0.62;
     const color = LANE_COLORS[n.lane];
     ctx.save();
     ctx.globalAlpha = n.judged && !n.holding ? 0.25 : 0.85;
@@ -299,10 +296,10 @@ function drawSustainsAndNotes(g, s) {
     ctx.shadowBlur = 12;
     ctx.shadowColor = LANE_GLOW[n.lane];
     ctx.beginPath();
-    ctx.moveTo(pStart.x - wStart / 2, pStart.y);
-    ctx.lineTo(pStart.x + wStart / 2, pStart.y);
-    ctx.lineTo(pEnd.x + wEnd / 2, pEnd.y);
-    ctx.lineTo(pEnd.x - wEnd / 2, pEnd.y);
+    ctx.moveTo(pStart.x - w / 2, pStart.y);
+    ctx.lineTo(pStart.x + w / 2, pStart.y);
+    ctx.lineTo(pEnd.x + w / 2, pEnd.y);
+    ctx.lineTo(pEnd.x - w / 2, pEnd.y);
     ctx.closePath();
     ctx.fill();
     ctx.restore();
@@ -318,37 +315,40 @@ function drawSustainsAndNotes(g, s) {
       if (delta < -0.12) continue;
     }
     if (delta < -spawnAhead * 0.5) continue;
-    const scale = scaleAt(delta, spawnAhead);
-    const pos = noteScreenPos(g, n.lane, scale);
-    const w = laneW * scale * 0.78;
-    const h = Math.max(6, 16 * scale);
+    const p = scaleAt(delta, spawnAhead);
+    const pos = noteScreenPos(g, n.lane, p);
+    const w = laneW * 0.86;
+    const h = Math.max(16, laneW * 0.5);
     const color = LANE_COLORS[n.lane];
+    // fade tiles in as they enter from the top edge (no pop-in)
+    const appear = Math.max(0, Math.min(1, p / 0.12));
 
     ctx.save();
     if (n.hit && !n.missed) {
       ctx.globalAlpha = n.holding ? 0.9 : Math.max(0, 1 - (-delta) * 6);
       if (ctx.globalAlpha <= 0) { ctx.restore(); continue; }
+    } else {
+      ctx.globalAlpha = appear;
     }
     // trail
-    ctx.globalAlpha *= 1;
     const trailGrad = ctx.createLinearGradient(pos.x, pos.y - h * 4, pos.x, pos.y);
     trailGrad.addColorStop(0, 'rgba(255,255,255,0)');
     trailGrad.addColorStop(1, color);
     ctx.fillStyle = trailGrad;
     ctx.globalAlpha *= 0.22;
     ctx.fillRect(pos.x - w / 2, pos.y - h * 4, w, h * 4);
-    ctx.globalAlpha = n.hit && !n.missed ? Math.max(0, 1 - (-delta) * 6) : 1;
+    ctx.globalAlpha = n.hit && !n.missed ? Math.max(0, 1 - (-delta) * 6) : appear;
 
-    // gem
-    ctx.shadowBlur = 16 * scale;
+    // tile
+    ctx.shadowBlur = 16;
     ctx.shadowColor = LANE_GLOW[n.lane];
     ctx.fillStyle = color;
-    roundRect(ctx, pos.x - w / 2, pos.y - h / 2, w, h, Math.min(w, h) * 0.28);
+    roundRect(ctx, pos.x - w / 2, pos.y - h / 2, w, h, Math.min(w, h) * 0.24);
     ctx.fill();
     // highlight
     ctx.shadowBlur = 0;
     ctx.fillStyle = 'rgba(255,255,255,0.55)';
-    roundRect(ctx, pos.x - w / 2 + w * 0.12, pos.y - h / 2 + h * 0.14, w * 0.76, h * 0.28, h * 0.14);
+    roundRect(ctx, pos.x - w / 2 + w * 0.10, pos.y - h / 2 + h * 0.16, w * 0.80, h * 0.30, h * 0.15);
     ctx.fill();
     ctx.restore();
   }

@@ -8,12 +8,19 @@ See also the user-facing `PRIVACY_POLICY.md` (shown in-app under
 | Data | Where | Purpose |
 | --- | --- | --- |
 | Settings | `localStorage` | preferences |
-| Coins, unlocks, ads-removed, VIP, referral, account stub | `localStorage` (`injyana_progress_v1`) | progression |
-| Local analytics event log (≤500 entries) | `localStorage` (`injyana_analytics_v1`) | retention counts |
-| Library, charts, tags, covers, best scores | `IndexedDB` (`gapeti_rhythmgame`) | the game itself |
+| Coins, unlocks, ads-removed, VIP, referral, account stub | `localStorage` (`ishema_progress_v1`) | progression |
+| Local analytics event log (≤500 entries) | `localStorage` (`ishema_analytics_v1`) | retention counts |
+| Library, charts, tags, covers, best scores | `IndexedDB` (`ishema_pianobeatz`) | the game itself |
 
 **Nothing is uploaded.** There is no server, no account system and no
 third-party SDK.
+
+> **Rebrand migration.** Renaming the app to *ISHEMA Piano Beatz* changed the
+> local storage and IndexedDB key names. On first load the app copies any data
+> found under the previous keys (`injyana_progress_v1`, `injyana_analytics_v1`,
+> `gapeti_settings_v1`, IndexedDB `gapeti_rhythmgame`) into the new keys, so
+> existing players keep their coins, unlocks, songs and scores. The migration is
+> best-effort and never blocks startup.
 
 ## Network
 

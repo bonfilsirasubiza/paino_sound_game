@@ -1,6 +1,6 @@
 const translations = {
   en: {
-    gameTitle: 'INJYANA TILES',
+    gameTitle: 'ISHEMA Piano Beatz',
     gameSubtitle: 'Rwandan Rhythm Game',
     play: 'Play',
     library: 'Library',
@@ -217,8 +217,8 @@ const translations = {
     bundledArtists: 'Featured artists',
     songs: 'songs',
     placeholderEmailWarn: 'Placeholder email \u2014 replace it before publishing (see DEPLOY.md).',
-    shareSongText: 'Listen to "{song}" by {artist} in INJYANA TILES!',
-    shareResultText: 'I scored {stars} ({score}) on "{song}" in INJYANA TILES!',
+    shareSongText: 'Listen to "{song}" by {artist} in ISHEMA Piano Beatz!',
+    shareResultText: 'I scored {stars} ({score}) on "{song}" in ISHEMA Piano Beatz!',
     shareWhatsapp: 'WhatsApp',
     shareInstagram: 'Instagram',
     shareTiktok: 'TikTok',
@@ -243,7 +243,7 @@ const translations = {
     ]
   },
   rw: {
-    gameTitle: 'INJYANA TILES',
+    gameTitle: 'ISHEMA Piano Beatz',
     gameSubtitle: 'Umukino w\'Indirimbo z\'u Rwanda',
     play: 'Gukina',
     library: 'Isomero',
@@ -460,8 +460,8 @@ const translations = {
     bundledArtists: 'Abahanzi bari muri porogaramu',
     songs: 'indirimbo',
     placeholderEmailWarn: 'Imeyili y\'ikigereranyo \u2014 yisimbuze mbere yo gusohora (reba DEPLOY.md).',
-    shareSongText: 'Umva "{song}" ya {artist} muri INJYANA TILES!',
-    shareResultText: 'Nabonye {stars} ({score}) kuri "{song}" muri INJYANA TILES!',
+    shareSongText: 'Umva "{song}" ya {artist} muri ISHEMA Piano Beatz!',
+    shareResultText: 'Nabonye {stars} ({score}) kuri "{song}" muri ISHEMA Piano Beatz!',
     shareWhatsapp: 'WhatsApp',
     shareInstagram: 'Instagram',
     shareTiktok: 'TikTok',

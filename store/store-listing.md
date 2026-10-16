@@ -1,16 +1,16 @@
-# INJYANA TILES — Store Listing
+# ISHEMA Piano Beatz — Store Listing
 
 Ready-to-paste copy for Google Play (and a PWA/App Store variant).
 
 ## App name
-INJYANA TILES
+ISHEMA Piano Beatz
 
 ## Short description (≤ 80 chars)
 Kina injyana Nyarwanda: kanda uturamesho mu njyana — Rwandan rhythm, offline.
 
 ## Full description
 
-INJYANA TILES ni umukino w'indirimbo Nyarwanda! Kanda uturamesho (tiles)
+ISHEMA Piano Beatz ni umukino w'indirimbo Nyarwanda! Kanda uturamesho (tiles)
 ugiye mu njyana, uhuze urukurikirane, wongere amanota — ukinishe indirimbo 15
 z'u Rwanda zavugwe muri porogaramu ubwayo, nta kwihuza kuri interineti.
 
@@ -28,7 +28,7 @@ z'u Rwanda zavugwe muri porogaramu ubwayo, nta kwihuza kuri interineti.
 - **Sangiza** amanota yawe kuri WhatsApp, Instagram na TikTok.
 - **Abahanzi**: "Hanga indirimbo yawe" — twandikire tugushyire mu mukino.
 
-INJYANA TILES runs fully on your device: no account, no ads, and no data
+ISHEMA Piano Beatz runs fully on your device: no account, no ads, and no data
 collection. Play 15 original Rwandan songs, import your own music, and share
 your score. Kinyarwanda first, English too.
 
@@ -63,7 +63,8 @@ node tools/make_icons.mjs
 node tools/screenshots.mjs        # requires the local server on :8000
 ```
 
-## What's new (v1.0.0)
-First release. 15 Rwandan songs, 4 difficulties, Ubuzima & Classic modes,
-coins/unlocks, shop (demo), local leaderboard, referral, artist partnership page,
-offline PWA, Kinyarwanda + English.
+## What's new (v1.1.0)
+Rebranded to **ISHEMA Piano Beatz**. Same 15 Rwandan songs, 4 difficulties,
+Ubuzima & Classic modes, coins/unlocks, shop (demo), local leaderboard, referral,
+artist partnership page, offline PWA, Kinyarwanda + English. Existing progress is
+migrated automatically.

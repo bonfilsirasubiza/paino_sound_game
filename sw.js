@@ -1,7 +1,7 @@
-// INJYANA TILES service worker — offline-first, cache-first for app shell.
+// ISHEMA Piano Beatz service worker — offline-first, cache-first for app shell.
 // Bump CACHE_VERSION on every release so `sw.js` changes, which triggers the
 // in-app "new version available" toast (see js/ui.js showUpdateToast).
-const CACHE_VERSION = 'injyana-v1.0.0';
+const CACHE_VERSION = 'ishema-v1.1.0';
 const RUNTIME_CACHE = CACHE_VERSION + '-runtime';
 
 const PRECACHE = [

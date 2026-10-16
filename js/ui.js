@@ -103,6 +103,7 @@ export function showScreen(id) {
   document.querySelectorAll('.screen').forEach((s) => s.classList.remove('active'));
   const target = dom[id] || document.getElementById(id);
   if (target) target.classList.add('active');
+  document.body.classList.toggle('playing', id === 'hud');
   if (id !== 'menu-editor' && editor.isOpen()) editor.close();
 }
 
@@ -653,7 +654,7 @@ function buildSettings() {
   libRow.appendChild(el('button', {
     class: 'btn small', text: i18n.t('exportLib'), onClick: async () => {
       const json = await library.exportLibraryJSON();
-      downloadBlob(json, 'gapeti_library.json');
+      downloadBlob(json, 'ishema_library.json');
       showToast(i18n.t('libraryExported'));
     }
   }));
@@ -669,6 +670,7 @@ function buildSettings() {
   libRow.appendChild(el('button', {
     class: 'btn small danger', text: i18n.t('reset'), onClick: async () => {
       if (confirm(i18n.t('confirmReset'))) {
+        localStorage.removeItem('ishema_settings_v1');
         localStorage.removeItem('gapeti_settings_v1');
         location.reload();
       }
@@ -908,6 +910,7 @@ function buildPause() {
   const col = el('div', { class: 'col' });
   col.appendChild(el('button', { class: 'btn primary', text: i18n.t('resume'), onClick: () => callbacks.onResume && callbacks.onResume() }));
   col.appendChild(el('button', { class: 'btn', text: i18n.t('restart'), onClick: () => callbacks.onRestart && callbacks.onRestart() }));
+  col.appendChild(el('button', { class: 'btn', text: i18n.t('leaderboard'), onClick: () => { buildLeaderboard('pause-menu'); showScreen('menu-leaderboard'); } }));
   col.appendChild(el('button', { class: 'btn', text: i18n.t('settings'), onClick: () => { callbacks.onPauseSettings && callbacks.onPauseSettings(); showScreen('menu-settings'); } }));
   col.appendChild(el('button', { class: 'btn danger', text: i18n.t('quit'), onClick: () => callbacks.onQuit && callbacks.onQuit() }));
   panel.appendChild(col);
@@ -955,6 +958,7 @@ export function showResults(results, info = {}) {
   const btns = el('div', { class: 'row', style: { marginTop: '1.2rem', justifyContent: 'center' } });
   btns.appendChild(el('button', { class: 'btn primary', text: i18n.t('retry'), onClick: () => callbacks.onRetry && callbacks.onRetry() }));
   if (info.hasPlaylist) btns.appendChild(el('button', { class: 'btn', text: i18n.t('next') + ' \u2192', onClick: () => callbacks.onNext && callbacks.onNext() }));
+  btns.appendChild(el('button', { class: 'btn', text: i18n.t('leaderboard'), onClick: () => { buildLeaderboard('results'); showScreen('menu-leaderboard'); } }));
   btns.appendChild(el('button', { class: 'btn', text: i18n.t('menu'), onClick: () => callbacks.onMenu && callbacks.onMenu() }));
   dom.resultsPanel.appendChild(btns);
 
@@ -1069,11 +1073,13 @@ function buildRoadmap() {
 }
 
 /* ============ LEADERBOARD (local) ============ */
-async function buildLeaderboard() {
+let leaderboardBack = 'menu-main';
+async function buildLeaderboard(backTo = 'menu-main') {
+  leaderboardBack = backTo;
   clear(dom.leaderboard);
   const panel = el('div', { class: 'panel', style: { maxWidth: '640px' } });
   const header = el('div', { class: 'screen-header' });
-  header.appendChild(el('button', { class: 'btn small', text: '\u2190 ' + i18n.t('back'), onClick: () => showScreen('menu-main') }));
+  header.appendChild(el('button', { class: 'btn small', text: '\u2190 ' + i18n.t('back'), onClick: () => showScreen(leaderboardBack) }));
   header.appendChild(el('h2', { text: i18n.t('leaderboard') }));
   panel.appendChild(header);
   panel.appendChild(el('div', { class: 'notice', text: i18n.t('leaderboardNotice') }));
@@ -1185,7 +1191,7 @@ function buildPrivacy() {
 }
 
 const PRIVACY_EN = [
-  'INJYANA TILES runs entirely on your device. It does not collect, transmit or sell personal data.',
+  'ISHEMA Piano Beatz runs entirely on your device. It does not collect, transmit or sell personal data.',
   'No account is required. The optional account is a local guest profile stored only in your browser.',
   'Library, charts, scores, coins, unlocks and analytics counters are stored locally (localStorage and IndexedDB) and never uploaded.',
   'The app makes no network requests while you play. Songs are bundled or imported by you and stay on your device.',
@@ -1195,7 +1201,7 @@ const PRIVACY_EN = [
 ];
 
 const PRIVACY_RW = [
-  'INJYANA TILES ikorera kuri telefone cyangwa mudasobwa yawe gusa. Nta makuru bwite ikusanya, iyohereza cyangwa igurisha.',
+  'ISHEMA Piano Beatz ikorera kuri telefone cyangwa mudasobwa yawe gusa. Nta makuru bwite ikusanya, iyohereza cyangwa igurisha.',
   'Nta konti isabwa. Konti ihari ni iy\u2019agateganyo (guest) ibikwa mu mushakisho wawe gusa.',
   'Isomero, ibyapa, amanota, uduceri, ibyafunguwe n\u2019ibarura byose bibikwa aha (localStorage na IndexedDB) kandi ntibyoherezwa ahandi.',
   'Porogaramu ntabwo ikora ubusabe bw\u2019urusobe mu gihe ukinisha. Indirimbo ziri muri porogaramu cyangwa uzazanye ziguma kuri mudasobwa yawe.',

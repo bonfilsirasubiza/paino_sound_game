@@ -1,4 +1,4 @@
-# Artist Agreement Checklist — INJYANA TILES
+# Artist Agreement Checklist — ISHEMA Piano Beatz
 
 A checklist to use **before featuring any artist's music** in the game. This is
 not a contract; have a qualified lawyer draft the actual agreement.

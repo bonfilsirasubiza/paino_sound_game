@@ -33,7 +33,7 @@ const chromePath = findChrome();
 if (!chromePath) { console.error('No Chrome/Edge found.'); process.exit(2); }
 
 const port = 9800 + Math.floor(Math.random() * 150);
-const userDir = path.join(process.env.TEMP || '/tmp', 'injyana_shots_' + Date.now());
+const userDir = path.join(process.env.TEMP || '/tmp', 'ishema_shots_' + Date.now());
 const chrome = spawn(chromePath, [
   '--headless=new', '--remote-debugging-port=' + port, '--user-data-dir=' + userDir,
   '--no-first-run', '--no-default-browser-check', '--disable-gpu', '--no-sandbox',

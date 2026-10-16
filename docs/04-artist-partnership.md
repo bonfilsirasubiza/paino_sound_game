@@ -3,7 +3,7 @@
 ## Purpose
 
 Give Rwandan artists and rights holders a clear, honest way to have their music
-featured in INJYANA TILES, with a **revenue-share** model.
+featured in ISHEMA Piano Beatz, with a **revenue-share** model.
 
 ## In-app surface
 

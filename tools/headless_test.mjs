@@ -46,7 +46,7 @@ if (!chromePath) {
   process.exit(2);
 }
 
-const userDir = path.join(process.env.TEMP || '/tmp', 'gapeti_chrome_' + Date.now());
+const userDir = path.join(process.env.TEMP || '/tmp', 'ishema_chrome_' + Date.now());
 const chrome = spawn(chromePath, [
   '--headless=new',
   '--remote-debugging-port=' + port,

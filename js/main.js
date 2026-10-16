@@ -42,6 +42,7 @@ let autoplay = false;
 
 function loadSettings() {
   const saved = storage.loadSettings();
+  if (!saved) document.body.classList.add('first-visit');
   return Object.assign({}, DEFAULT_SETTINGS, saved || {});
 }
 
@@ -200,6 +201,17 @@ function setupGlobalInput() {
   const unlock = () => { audio.unlock(); };
   window.addEventListener('pointerdown', unlock, { once: true });
   window.addEventListener('keydown', unlock, { once: true });
+
+  // interactive background follows the pointer
+  window.addEventListener('pointermove', (e) => {
+    const x = (e.clientX / window.innerWidth) * 100;
+    const y = (e.clientY / window.innerHeight) * 100;
+    const s = document.body.style;
+    s.setProperty('--mx', x + '%');
+    s.setProperty('--my', y + '%');
+    s.setProperty('--mx2', (100 - x) + '%');
+    s.setProperty('--my2', (100 - y) + '%');
+  }, { passive: true });
 }
 
 async function init() {
@@ -252,6 +264,9 @@ async function init() {
 
   requestAnimationFrame(mainLoop);
   window.__gapetiReady = true;
+
+  // reveal UI with a fade once the first frame has painted
+  requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.add('app-ready')));
 
   const songParam = params.get('song');
   if (songParam !== null) {

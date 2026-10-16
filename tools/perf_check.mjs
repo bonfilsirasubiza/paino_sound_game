@@ -19,7 +19,7 @@ const chromePath = findChrome();
 if (!chromePath) { console.error('No Chrome found'); process.exit(2); }
 
 const port = 9950 + Math.floor(Math.random() * 40);
-const userDir = path.join(process.env.TEMP || '/tmp', 'injyana_perf_' + Date.now());
+const userDir = path.join(process.env.TEMP || '/tmp', 'ishema_perf_' + Date.now());
 const chrome = spawn(chromePath, [
   '--headless=new', '--remote-debugging-port=' + port, '--user-data-dir=' + userDir,
   '--no-first-run', '--no-default-browser-check', '--disable-gpu', '--no-sandbox',

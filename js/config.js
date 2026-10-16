@@ -1,14 +1,14 @@
 // ---------------------------------------------------------------------------
-// Global configuration for INJYANA TILES.
+// Global configuration for ISHEMA Piano Beatz.
 // One place for contact details, economy tuning and external links so that a
 // non-developer can edit them without touching game code.
 // No secrets, no network calls: everything here is published with the app.
 // ---------------------------------------------------------------------------
 
 export const CONFIG = {
-  appId: 'injyana-tiles',
-  appName: 'INJYANA TILES',
-  version: '1.0.0',
+  appId: 'ishema-piano-beatz',
+  appName: 'ISHEMA Piano Beatz',
+  version: '1.1.0',
 
   // --- Artist partnership -------------------------------------------------
   // PLACEHOLDER: real artists / rights holders write to this address to have
@@ -32,7 +32,7 @@ export const CONFIG = {
     try {
       return location.origin + location.pathname;
     } catch (e) {
-      return 'https://injyana.example.com/';
+      return 'https://ishema.example.com/';
     }
   },
   store: {

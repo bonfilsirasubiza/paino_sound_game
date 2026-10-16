@@ -1,18 +1,20 @@
-const DB_NAME = 'gapeti_rhythmgame';
+const DB_NAME = 'ishema_pianobeatz';
 const DB_VERSION = 2;
 const STORE_SONGS = 'songs';
 const STORE_SCORES = 'scores';
 
+// Pre-rebrand names. Data is migrated forward on first load so existing
+// players keep their imported songs, charts, scores and settings.
+const LEGACY_DB_NAME = 'gapeti_rhythmgame';
+
 let db = null;
 let dbPromise = null;
 
-export function initDB() {
-  if (db) return Promise.resolve(db);
-  if (dbPromise) return dbPromise;
-  dbPromise = new Promise((resolve, reject) => {
+function openRaw(name, version) {
+  return new Promise((resolve, reject) => {
     let req;
     try {
-      req = indexedDB.open(DB_NAME, DB_VERSION);
+      req = indexedDB.open(name, version);
     } catch (e) {
       reject(e);
       return;
@@ -29,9 +31,61 @@ export function initDB() {
         sc.createIndex('songId', 'songId', { unique: false });
       }
     };
-    req.onsuccess = () => { db = req.result; resolve(db); };
+    req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
   });
+}
+
+function readAllStore(d, storeName) {
+  return new Promise((resolve) => {
+    try {
+      const t = d.transaction(storeName, 'readonly');
+      const r = t.objectStore(storeName).getAll();
+      r.onsuccess = () => resolve(r.result || []);
+      r.onerror = () => resolve([]);
+    } catch (e) { resolve([]); }
+  });
+}
+
+function writeAllStore(d, storeName, rows) {
+  return new Promise((resolve) => {
+    if (!rows || !rows.length) { resolve(); return; }
+    try {
+      const t = d.transaction(storeName, 'readwrite');
+      const st = t.objectStore(storeName);
+      rows.forEach((row) => st.put(row));
+      t.oncomplete = () => resolve();
+      t.onerror = () => resolve();
+      t.onabort = () => resolve();
+    } catch (e) { resolve(); }
+  });
+}
+
+async function migrateLegacyDB() {
+  try {
+    if (!indexedDB.databases) return; // cannot introspect: skip safely
+    const names = await indexedDB.databases();
+    if (names.some((d) => d.name === DB_NAME)) return;
+    if (!names.some((d) => d.name === LEGACY_DB_NAME)) return;
+    const old = await openRaw(LEGACY_DB_NAME, DB_VERSION);
+    const songs = old.objectStoreNames.contains(STORE_SONGS) ? await readAllStore(old, STORE_SONGS) : [];
+    const scores = old.objectStoreNames.contains(STORE_SCORES) ? await readAllStore(old, STORE_SCORES) : [];
+    old.close();
+    const fresh = await openRaw(DB_NAME, DB_VERSION);
+    await writeAllStore(fresh, STORE_SONGS, songs);
+    await writeAllStore(fresh, STORE_SCORES, scores);
+    fresh.close();
+  } catch (e) {
+    // Never let a migration problem block the app.
+  }
+}
+
+export function initDB() {
+  if (db) return Promise.resolve(db);
+  if (dbPromise) return dbPromise;
+  dbPromise = migrateLegacyDB()
+    .then(() => openRaw(DB_NAME, DB_VERSION))
+    .then((d) => { db = d; return db; });
   return dbPromise;
 }
 
@@ -115,11 +169,16 @@ export async function getBestScore(songId, difficulty) {
 }
 
 /* ---------- localStorage settings ---------- */
-const SETTINGS_KEY = 'gapeti_settings_v1';
+const SETTINGS_KEY = 'ishema_settings_v1';
+const LEGACY_SETTINGS_KEY = 'gapeti_settings_v1';
 
 export function loadSettings() {
   try {
-    const raw = localStorage.getItem(SETTINGS_KEY);
+    let raw = localStorage.getItem(SETTINGS_KEY);
+    if (!raw) {
+      const legacy = localStorage.getItem(LEGACY_SETTINGS_KEY);
+      if (legacy) { localStorage.setItem(SETTINGS_KEY, legacy); raw = legacy; }
+    }
     if (!raw) return null;
     return JSON.parse(raw);
   } catch {

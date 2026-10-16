@@ -93,7 +93,9 @@ function drawCurrent() {
 async function buildWaveform(song) {
   try {
     const lib = await import('./library.js');
+    if (!view) return;
     const buf = await lib.getSongBuffer(song);
+    if (!view) return;
     if (!buf) { view.duration = song.duration || 60; return; }
     view.buffer = buf;
     view.duration = buf.duration;
@@ -119,7 +121,7 @@ async function buildWaveform(song) {
       }
     };
   } catch (e) {
-    view.duration = song.duration || 60;
+    if (view) view.duration = song.duration || 60;
   }
 }
 

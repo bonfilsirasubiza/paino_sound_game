@@ -8,7 +8,7 @@ row is verifiable by opening the cited file.
 | Requirement | Status | Where |
 | --- | --- | --- |
 | Playable rhythm game, no build step, ES modules | ✅ | `index.html`, `js/*.js` |
-| App name **INJYANA TILES** | ✅ | `CONFIG.appName`, `i18n.gameTitle`, `<title>`, manifest |
+| App name **ISHEMA Piano Beatz** | ✅ | `CONFIG.appName`, `i18n.gameTitle`, `<title>`, manifest |
 | Kinyarwanda default, English toggle | ✅ | `js/main.js` `DEFAULT_SETTINGS.language='rw'`, `js/i18n.js` |
 | 15 bundled original songs | ✅ | `js/audio.js` `DEMO_CONFIGS` |
 | Charts tied to the melody | ✅ | `js/chart.js` (melody→lane derivation) |

@@ -1,4 +1,4 @@
-// Zero-dependency PNG icon + feature-graphic generator for INJYANA TILES.
+// Zero-dependency PNG icon + feature-graphic generator for ISHEMA Piano Beatz.
 // Produces the PWA icons, maskable icons and Play Store assets.
 // Usage: node tools/make_icons.mjs
 import zlib from 'node:zlib';

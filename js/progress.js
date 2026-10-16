@@ -9,8 +9,27 @@
 import * as storage from './storage.js';
 import { CONFIG } from './config.js';
 
-const KEY = 'injyana_progress_v1';
-const ANALYTICS_KEY = 'injyana_analytics_v1';
+const KEY = 'ishema_progress_v1';
+const ANALYTICS_KEY = 'ishema_analytics_v1';
+
+// Pre-rebrand keys. Copied forward once so players keep coins, unlocks and
+// analytics across the rename.
+const LEGACY_KEY = 'injyana_progress_v1';
+const LEGACY_ANALYTICS_KEY = 'injyana_analytics_v1';
+
+function migrateLegacyKeys() {
+  try {
+    if (!localStorage.getItem(KEY)) {
+      const old = localStorage.getItem(LEGACY_KEY);
+      if (old) localStorage.setItem(KEY, old);
+    }
+    if (!localStorage.getItem(ANALYTICS_KEY)) {
+      const oldA = localStorage.getItem(LEGACY_ANALYTICS_KEY);
+      if (oldA) localStorage.setItem(ANALYTICS_KEY, oldA);
+    }
+  } catch (e) { /* ignore */ }
+}
+migrateLegacyKeys();
 
 const DEFAULT = {
   coins: CONFIG.startingCoins,

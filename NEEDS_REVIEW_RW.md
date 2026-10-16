@@ -24,8 +24,12 @@ Also review the privacy text in `js/ui.js`: `PRIVACY_RW`.
 
 ### Specific wording questions
 
-- **"INJYANA TILES"** as a title — is “Injyana” the right word for "rhythm/music
-  groove"? Is “Amabuye y'Injyana” a better literal "tiles"? **[NEEDS REVIEW]**
+- **"ISHEMA Piano Beatz"** as a title — confirm the brand reads well in
+  Kinyarwanda contexts. ("Ishema" = pride/glory; "Piano Beatz" is kept in
+  English.) **[NEEDS REVIEW]**
+- The product was previously named **"INJYANA TILES"**; the word "injyana"
+  (rhythm/melody) is now used only as an ordinary noun in taglines such as
+  "Kina injyana Nyarwanda". **[NEEDS REVIEW]**
 - **"Ubuzima"** chosen for the lives mode — confirm it reads naturally as
   "lives/health". **[NEEDS REVIEW]**
 - **"Iduka"** for Shop, **"Uduceri"** for coins, **"Koporora"** for Copy —

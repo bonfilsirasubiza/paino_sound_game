@@ -1,11 +1,11 @@
-# Privacy Policy — INJYANA TILES
+# Privacy Policy — ISHEMA Piano Beatz
 
 _Last updated: release draft. This is a good-faith draft, not legal advice;
 have it reviewed before publishing._
 
 ## Summary
 
-INJYANA TILES runs **entirely on your device**. It does **not** collect,
+ISHEMA Piano Beatz runs **entirely on your device**. It does **not** collect,
 transmit, sell or share personal data. No account is required and the game
 makes **no external network requests** while you play.
 

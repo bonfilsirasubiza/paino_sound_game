@@ -1,15 +1,18 @@
-# FINAL REPORT — INJYANA TILES (Rwandan Rhythm Game)
+# FINAL REPORT — ISHEMA Piano Beatz (Rwandan Rhythm Game)
 
-**Release candidate:** v1.0.0
+**Release candidate:** v1.1.0
 **Date:** 2026
-**Scope:** Final release pass — feature completion, verification, documentation and packaging for
-the Rwandan rhythm game described in the reconstructed plan (`docs/01`–`docs/07`).
+**Scope:** Rebrand + polish pass — rename **INJYANA TILES → ISHEMA Piano Beatz**
+across the whole app (config, i18n, HTML, manifest, service worker, docs, store
+copy) with automatic forward-migration of local data, on top of the v1.0.0
+release that completed the feature set described in the reconstructed plan
+(`docs/01`–`docs/07`).
 
 ---
 
 ## 1. Summary
 
-INJYANA TILES is a self-contained, offline-capable progressive web app rhythm game built with plain
+ISHEMA Piano Beatz is a self-contained, offline-capable progressive web app rhythm game built with plain
 HTML/CSS/ES-modules, the Canvas API and the Web Audio API — **no frameworks, no build step, no
 external network calls**. This pass closed the gaps between the original build and the plan, adding
 monetization (coins/shop), a leaderboard, an artist-partnership surface, sharing/referrals, game modes,
@@ -51,7 +54,12 @@ in a real headless Chrome via a zero-dependency Chrome DevTools Protocol harness
 ## 3. What was delivered
 
 ### Product / UX
-- Renamed in-app to **INJYANA TILES** (config, both languages, `<title>`, manifest).
+- Rebranded in-app to **ISHEMA Piano Beatz** (config, both languages, `<title>`,
+  manifest, service worker cache name, share text, privacy text, docs, store copy).
+- **Data migration**: renamed localStorage keys (`ishema_progress_v1`,
+  `ishema_analytics_v1`, `ishema_settings_v1`) and the IndexedDB
+  (`ishema_pianobeatz`), copying any data found under the previous names forward
+  on first load so existing players keep coins, unlocks, songs and scores.
 - **Two game modes**: Ubuzima (3 hearts) and Classic (1 miss), selectable in Settings and via `?mode=`.
 - Emigongo-style Rwandan visual motifs + `theme-rwanda`, neon theme retained.
 - Mobile-first: ≥48 px touch targets, safe-area insets, portrait layouts.

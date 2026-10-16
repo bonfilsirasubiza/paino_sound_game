@@ -475,7 +475,7 @@ input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--accent);
   display: block;
 }
 
-/* ================= INJYANA TILES additions ================= */
+/* ================= ISHEMA Piano Beatz additions ================= */
 
 /* --- touch targets: at least 48px (docs/03) --- */
 .btn, .btn.small { min-height: 48px; display: inline-flex; align-items: center; justify-content: center; }
@@ -619,3 +619,111 @@ body.theme-rwanda .panel::before {
     font-size: 14px;
   }
 }
+
+/* ================= Turning pass: vertical tiles, motion, interactive background ================= */
+
+/* "short"/condensed font stack for titles and headings */
+.game-title, .screen-header h2, .sheet-title, .boot-mark {
+  font-family: 'Segoe UI', 'Roboto Condensed', 'Arial Narrow', system-ui, -apple-system, sans-serif;
+  font-stretch: 80%;
+}
+
+/* ---- scrollbars: replace the heavy default with a slim themed bar ---- */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255,255,255,0.22) transparent;
+}
+*::-webkit-scrollbar { width: 8px; height: 8px; }
+*::-webkit-scrollbar-track { background: transparent; }
+*::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.18); border-radius: 8px; }
+*::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.30); }
+.panel, .scroll-area, .sheet-box { overscroll-behavior: contain; }
+
+/* ---- interactive ambient background layer ---- */
+.bg-fx {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(560px circle at var(--mx, 50%) var(--my, 38%), rgba(6,182,212,0.22), rgba(6,182,212,0) 60%),
+    radial-gradient(780px circle at var(--mx2, 50%) var(--my2, 62%), rgba(168,85,247,0.16), rgba(168,85,247,0) 62%);
+  animation: fxfloat 18s ease-in-out infinite alternate;
+}
+body.theme-rwanda .bg-fx {
+  background:
+    radial-gradient(560px circle at var(--mx, 50%) var(--my, 38%), rgba(0,166,80,0.24), rgba(0,166,80,0) 60%),
+    radial-gradient(780px circle at var(--mx2, 50%) var(--my2, 62%), rgba(249,227,0,0.16), rgba(249,227,0,0) 62%);
+}
+@keyframes fxfloat {
+  from { transform: translate3d(-2%, -1.5%, 0) scale(1.06); }
+  to   { transform: translate3d(2%, 1.5%, 0) scale(1.12); }
+}
+body.playing .bg-fx { display: none; }
+
+/* ---- first-load boot splash ---- */
+.boot {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  background: radial-gradient(circle at 50% 40%, #0b1020 0%, #050608 72%);
+  transition: opacity 0.5s ease, visibility 0.5s ease;
+}
+.boot-mark {
+  font-size: clamp(2.4rem, 12vw, 4.4rem);
+  font-weight: 900;
+  letter-spacing: 0.18em;
+  background: linear-gradient(90deg, #06b6d4, #a855f7, #22c55e);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: bootpop 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+body.theme-rwanda .boot-mark {
+  background: linear-gradient(90deg, #002395, #f9e300, #00a650);
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+.boot-sub {
+  letter-spacing: 0.35em;
+  text-transform: uppercase;
+  font-size: 0.8rem;
+  color: rgba(255,255,255,0.55);
+  animation: bootfade 0.7s 0.15s both;
+}
+.boot-bar {
+  width: 160px;
+  height: 4px;
+  border-radius: 3px;
+  background: rgba(255,255,255,0.12);
+  overflow: hidden;
+  margin-top: 0.8rem;
+}
+.boot-fill {
+  height: 100%;
+  width: 40%;
+  border-radius: 3px;
+  background: linear-gradient(90deg, #06b6d4, #a855f7);
+  animation: bootload 1.1s ease-in-out infinite;
+}
+@keyframes bootpop { from { transform: scale(0.82) translateY(10px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes bootfade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes bootload { 0% { transform: translateX(-120%); } 100% { transform: translateX(320%); } }
+body.app-ready .boot { opacity: 0; visibility: hidden; }
+
+/* ---- screen entrance animation ---- */
+@keyframes screwin {
+  from { opacity: 0; transform: translateY(14px); }
+  to   { opacity: 1; transform: none; }
+}
+.screen.active .panel,
+.screen.active .overlay-panel { animation: screwin 0.32s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+body.first-visit .game-title { animation: bootpop 0.8s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+
+/* hud quick-access leaderboard button (top-left, mirrors the pause button) */
+.hud-btn-lb { left: max(10px, env(safe-area-inset-left)); right: auto; }

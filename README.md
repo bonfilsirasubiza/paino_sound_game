@@ -1,13 +1,15 @@
-# INJYANA TILES — Rwandan Rhythm Game (Guitar Hero / Clone Hero style)
+# ISHEMA Piano Beatz — Rwandan Rhythm Game (Guitar Hero / Clone Hero style)
 
 A complete, self-contained, **installable** rhythm game for the web, themed around Rwandan music.
 Built with **plain HTML, CSS and JavaScript (ES modules)**, the **Canvas API** and the
 **Web Audio API** — no frameworks, no build step, no external libraries, no network calls.
 Everything (library, charts, tags, scores, coins) is stored locally in your browser. No files are uploaded.
 
-> **Injyana** means "melody/tune" in Kinyarwanda. The in-app product name is **INJYANA TILES**.
-> The historical engine/repo codename **"Gapeti"** is retained only in local storage keys
-> (`gapeti_settings_v1`, IndexedDB `gapeti_rhythmgame`) for backward compatibility — see `TRACEABILITY.md`.
+> **Ishema** means "pride/glory" in Kinyarwanda, and **injyana** is the ordinary
+> word for "melody/rhythm". The in-app product name is **ISHEMA Piano Beatz**.
+> The game previously shipped as **"INJYANA TILES"**; renaming it also renamed
+> the local storage / IndexedDB keys, and the app **migrates old data forward**
+> automatically on first load (see `js/storage.js`, `js/progress.js`, doc 07).
 
 ---
 
@@ -94,7 +96,7 @@ see `docs/02-game-design.md` and `TRACEABILITY.md`.)
 
 ## Install & offline (PWA)
 
-INJYANA TILES is a **Progressive Web App**:
+ISHEMA Piano Beatz is a **Progressive Web App**:
 
 - `manifest.webmanifest` — fullscreen, portrait-primary, maskable icons, Kinyarwanda locale.
 - `sw.js` — cache-first app shell, network-first navigation, **works fully offline** after first load.

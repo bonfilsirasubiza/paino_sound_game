@@ -44,7 +44,7 @@ Payment methods shown disabled as **“Vuba aha / Coming soon”**
 - **Spending**: unlocking songs with a non-zero `unlockPrice` (`unlockSong`).
   The first three demos are free; the rest cost 120–250 coins.
 - Coins, unlocks, ads-removed and VIP are stored **locally**
-  (`injyana_progress_v1`).
+  (`ishema_progress_v1`).
 
 ## What a real integration must do
 

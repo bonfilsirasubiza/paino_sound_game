@@ -1,4 +1,4 @@
-# Deploy & Release Checklist — INJYANA TILES
+# Deploy & Release Checklist — ISHEMA Piano Beatz
 
 This is a static, dependency-free web app. "Deploying" = copying the folder to
 any static host.
