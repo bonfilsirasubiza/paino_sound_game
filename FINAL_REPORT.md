@@ -143,3 +143,44 @@ automated suites (boot, gameplay, import/analysis, charts, persistence, i18n, of
 open items are **human-in-the-loop** tasks (native-language review, real payment provider, store
 credentials, art) enumerated in §5, plus the unverified FPS number, which is an environment
 limitation rather than a known defect.
+
+---
+
+## 8. Overhaul progress — v1.1.1 (incremental)
+
+Audit-driven pass (`AUDIT.md`, `PLAN.md`). The prompt's "broken" bug list did **not** reproduce
+(15 songs, full en/rw i18n, no raw keys) — recorded in `AUDIT.md`; no fix needed.
+
+**Landed & verified:**
+
+- **Vertical Tiles board** — straight top-to-bottom lanes, slower fall, glass tiles with
+  color-blind shape icons, tiles grow 4% near the line, beat-pulsing dividers, next-2 lookahead,
+  hold drain fill, and hit/miss particle FX (Perfect fire, Good ice, miss red) + haptics.
+  `js/render.js`, `js/main.js`.
+- **4-lane Tiles default** — new `laneCount` engine; charts fold into 4 lanes with a
+  **collision-safe** resolver (simultaneous same-lane notes are re-homed). 5-lane **Guitar** mode
+  remains selectable (`settings.laneMode`, `?lanes=5`). `js/game.js`, `js/render.js`, `js/ui.js`.
+- **Motion / emotion / mascot** — `js/motion.js` (tween/count-up/pop), `js/emotion.js` (mood
+  machine), `js/mascot.js` ("Ingoma" drum). Home greets; Results react to the grade; score counts up.
+- **Songs/licensing** — `songs/featured.json` (6 picks) + library Featured strip;
+  `tools/check_release.py` license guard with `--selftest` proving fail **and** pass;
+  `songs/credits.json` + `CREDITS.md`.
+- **Business stubs** — `js/ads.js` (AdProvider + rewarded mock), `js/auth.js` (AuthProvider +
+  local profile), VIP product; shop wired for VIP + rewarded-ad.
+- **i18n tooling** — `tools/check_i18n.mjs`; en/rw in parity, 0 missing/undefined.
+
+**Verification (all green):**
+
+| Suite | Result |
+| --- | --- |
+| `tools/selftest.js` | 18/18, 0 console errors |
+| `tools/selftest_g.js` | 9/9, 0 console errors |
+| `tools/selftest_autoplay_all.js` (4-lane) | 60/60, 0 errors |
+| `tools/selftest_autoplay_all.js` (5-lane) | 60/60, 0 errors |
+| `tools/selftest_net.js` | externalCount 0 |
+| `tools/check_i18n.mjs` | parity ok, 0 missing |
+| `tools/check_release.py` (+`--selftest`) | pass; fail+pass proven |
+
+**Still open (see `PLAN.md`):** slide/double/drag tile types, hit-zone 78% / max-520px layout,
+progression (XP/ranks/daily challenge), menu music loop, imigongo motif set + Credits screen,
+FPS number on a quiet machine, human Kinyarwanda review.

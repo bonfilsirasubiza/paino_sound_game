@@ -37,10 +37,10 @@ Tick an item only after it is tested. `AUDIT.md` holds the evidence-based baseli
 - [ ] Speed = base(diff) × (BPM/100)^0.5 × setting; spawn = hit − (hitY+h)/speed; tempo surge easing
 
 ## Phase 2 — Songs
-- [ ] Featured artists `songs/featured.json` (6 entries) + attach-my-file flow (IndexedDB local)
-- [ ] Match `songs/rwanda/` files via `tools/make_index.py`
-- [ ] Free music category (generated/short originals; network trimmed only if verified)
-- [ ] `tools/check_release.py` fails on unlicensed audio (prove fail + pass)
+- [x] `songs/featured.json` (6 entries) + library Featured strip; attach-my-file = existing import flow (IndexedDB local)
+- [x] `tools/make_index.py` present (no `songs/rwanda/` audio bundled — nothing to match)
+- [~] Free/original music category (all demos are synthesized originals); menu music loop still todo
+- [x] `tools/check_release.py` fails on unlicensed media — proven fail + pass (`--selftest`); `songs/credits.json` + `CREDITS.md`
 - [ ] Menu music loop with mute + fade + cache-first
 
 ## Phase 3 — UI redesign
@@ -56,12 +56,12 @@ Tick an item only after it is tested. `AUDIT.md` holds the evidence-based baseli
 - [~] Haptics (Perfect) done; interactive home mascot done; ripples/carousel remain
 
 ## Phase 4 — Images
-- [ ] Licensed photos OR generated gradient+imigongo fallback; `CREDITS.md`; Credits screen
+- [~] Generated gradient covers exist (`coverFor`/`coverGrad`); `CREDITS.md` done; full imigongo motif set + dedicated Credits screen remain
 
 ## Phase 5 — Business stubs & store
-- [ ] PurchaseProvider/AdProvider/AuthProvider stubs; coin packs; VIP; rewarded-ad mock
-- [ ] Sharing/referral; roadmap; local analytics export
-- [ ] Store kit + store-listing (rw/en) + privacy/deploy docs
+- [x] PurchaseProvider + AdProvider + AuthProvider stubs; coin packs; VIP; rewarded-ad mock (all offline)
+- [x] Sharing/referral + roadmap (pre-overhaul); local analytics export (privacy screen)
+- [x] Store kit + store-listing (rw/en) + privacy/deploy docs (pre-overhaul)
 
 ## Phase 6 — Testing
 - [x] i18n checker passes (en/rw parity, 0 missing/undefined)
