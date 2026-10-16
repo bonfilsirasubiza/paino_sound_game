@@ -9,6 +9,9 @@ import * as share from './share.js';
 import * as artists from './artists.js';
 import { purchase } from './purchase.js';
 import { CONFIG, COIN_PACKS, PAYMENT_METHODS } from './config.js';
+import { createMascot } from './mascot.js';
+import { setMood, getMood, moodFromResults } from './emotion.js';
+import { pop, countUp } from './motion.js';
 
 let settings = null;
 let callbacks = {};
@@ -130,6 +133,12 @@ function buildMain() {
   titleRow.appendChild(coinPill);
   panel.appendChild(titleRow);
   panel.appendChild(el('div', { class: 'game-sub', text: i18n.t('gameSubtitle') }));
+
+  // mascot greets the player on the home screen
+  const mascot = createMascot({ size: 84 });
+  mascot.setMood('idle');
+  panel.appendChild(mascot.el);
+  setTimeout(() => mascot.say(i18n.t('mascotHi')), 350);
 
   // game mode (docs/02): Ubuzima lives vs Classic
   const modeRow = el('div', { class: 'mode-toggle' });
@@ -930,8 +939,18 @@ export function showResults(results, info = {}) {
   dom.resultsPanel.appendChild(el('h2', { style: { textAlign: 'center', marginBottom: '0.5rem' }, text: title }));
   dom.resultsPanel.appendChild(el('div', { style: { textAlign: 'center', opacity: '0.75', marginBottom: '0.6rem' }, text: (results.song ? results.song.title : '') + '  •  ' + i18n.t(results.difficulty) }));
 
+  // mascot reacts to the grade
+  const moodInfo = moodFromResults(results);
+  setMood(moodInfo.mood);
+  const mascot = createMascot({ size: 76 });
+  mascot.setMood(moodInfo.mood);
+  dom.resultsPanel.appendChild(mascot.el);
+  setTimeout(() => mascot.say(i18n.t(moodInfo.line)), 300);
+
   const grades = { S: '#22d3ee', A: '#22c55e', B: '#a855f7', C: '#f59e0b', D: '#f97316', F: '#ef4444' };
-  dom.resultsPanel.appendChild(el('div', { class: 'grade-big', style: { color: grades[results.grade] || '#fff' }, text: results.grade }));
+  const gradeEl = el('div', { class: 'grade-big', style: { color: grades[results.grade] || '#fff' }, text: results.grade });
+  dom.resultsPanel.appendChild(gradeEl);
+  pop(gradeEl, 'pop', 400);
   let starStr = '';
   for (let i = 0; i < 5; i++) starStr += i < results.stars ? '\u2605' : '\u2606';
   dom.resultsPanel.appendChild(el('div', { class: 'stars', style: { color: '#f9e300' }, text: starStr }));
@@ -947,7 +966,9 @@ export function showResults(results, info = {}) {
 
   const grid = el('div', { class: 'results-grid', style: { marginTop: '1rem' } });
   const item = (l, v) => el('div', { class: 'result-item' }, [el('div', { class: 'v', text: v }), el('div', { class: 'l', text: l })]);
-  grid.appendChild(item(i18n.t('score'), String(results.score)));
+  const scoreItem = el('div', { class: 'result-item' }, [el('div', { class: 'v' }), el('div', { class: 'l', text: i18n.t('score') })]);
+  grid.appendChild(scoreItem);
+  countUp(scoreItem.firstChild, results.score);
   grid.appendChild(item(i18n.t('accuracy'), results.accuracy.toFixed(1) + '%'));
   grid.appendChild(item(i18n.t('maxCombo'), String(results.maxCombo)));
   grid.appendChild(item(i18n.t('perfect'), String(results.perfect)));

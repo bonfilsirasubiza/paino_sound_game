@@ -727,3 +727,127 @@ body.first-visit .game-title { animation: bootpop 0.8s cubic-bezier(0.2, 0.8, 0.
 
 /* hud quick-access leaderboard button (top-left, mirrors the pause button) */
 .hud-btn-lb { left: max(10px, env(safe-area-inset-left)); right: auto; }
+
+/* ---- mascot ("Ingoma" drum) ---- */
+.mascot-wrap {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin: 0.4rem auto 0.9rem;
+}
+.mascot {
+  --mascot-size: 84px;
+  width: var(--mascot-size);
+  height: var(--mascot-size);
+  animation: mascotbob 2.6s ease-in-out infinite;
+  will-change: transform;
+}
+.mascot-drum {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: 42% 42% 46% 46% / 52% 52% 44% 44%;
+  background: radial-gradient(circle at 38% 30%, #8b5a2b, #5a3617 68%, #3d2410);
+  box-shadow: inset 0 -6px 12px rgba(0, 0, 0, 0.5), 0 8px 18px rgba(0, 0, 0, 0.45);
+}
+.mascot-rim {
+  position: absolute;
+  inset: 12% 6% auto 6%;
+  height: 18%;
+  border-radius: 50%;
+  background: linear-gradient(180deg, #f5d9a8, #c99a52);
+  opacity: 0.85;
+}
+.mascot .eye {
+  position: absolute;
+  top: 42%;
+  width: 16%;
+  height: 16%;
+  border-radius: 50%;
+  background: #10161f;
+  transition: transform 0.15s ease;
+}
+.mascot .eye-l { left: 26%; }
+.mascot .eye-r { right: 26%; }
+.mascot .mouth {
+  position: absolute;
+  left: 50%;
+  top: 62%;
+  width: 30%;
+  height: 12%;
+  transform: translateX(-50%);
+  border-radius: 0 0 40% 40%;
+  background: #10161f;
+  transition: all 0.18s ease;
+}
+.mascot .shine {
+  position: absolute;
+  left: 18%;
+  top: 16%;
+  width: 14%;
+  height: 20%;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.35);
+  filter: blur(1px);
+}
+.mascot[data-mood="happy"] { animation: mascotbob 1.5s ease-in-out infinite; }
+.mascot[data-mood="happy"] .mouth { width: 34%; height: 20%; border-radius: 0 0 45% 45%; }
+.mascot[data-mood="excited"] { animation: mascotjump 0.7s ease-in-out infinite; }
+.mascot[data-mood="excited"] .mouth { width: 40%; height: 26%; border-radius: 0 0 50% 50%; }
+.mascot[data-mood="excited"] .eye { transform: scaleY(1.25); }
+.mascot[data-mood="sad"] { animation: mascotbob 3.4s ease-in-out infinite; }
+.mascot[data-mood="sad"] .mouth { width: 26%; height: 10%; border-radius: 40% 40% 0 0; top: 66%; }
+.mascot[data-mood="sad"] .eye { transform: scaleY(0.7) translateY(1px); }
+.mascot[data-mood="thinking"] .mouth { width: 16%; height: 14%; border-radius: 50%; top: 63%; }
+.mascot[data-mood="thinking"] .eye-r { transform: scaleY(0.8); }
+
+.mascot-bubble {
+  position: absolute;
+  bottom: 100%;
+  margin-bottom: 6px;
+  max-width: 220px;
+  padding: 0.4rem 0.7rem;
+  border-radius: 12px;
+  background: rgba(14, 20, 30, 0.96);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #eaf2ff;
+  font-size: 0.82rem;
+  line-height: 1.3;
+  text-align: center;
+  opacity: 0;
+  transform: translateY(6px);
+  transition: opacity 0.22s ease, transform 0.22s ease;
+  pointer-events: none;
+}
+.mascot-bubble.show { opacity: 1; transform: none; }
+.mascot-bubble::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -6px;
+  transform: translateX(-50%);
+  border: 6px solid transparent;
+  border-top-color: rgba(14, 20, 30, 0.96);
+}
+
+@keyframes mascotbob {
+  0%, 100% { transform: translateY(0) rotate(-1deg); }
+  50% { transform: translateY(-6px) rotate(1deg); }
+}
+@keyframes mascotjump {
+  0%, 100% { transform: translateY(0) scale(1); }
+  40% { transform: translateY(-12px) scale(1.06); }
+  60% { transform: translateY(-4px) scale(0.98); }
+}
+
+/* ---- micro-interactions ---- */
+@keyframes tappop { 0% { transform: scale(1); } 45% { transform: scale(0.94); } 100% { transform: scale(1); } }
+.tap-pop { animation: tappop 0.24s ease; }
+.pop { animation: pop 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+
+@media (prefers-reduced-motion: reduce) {
+  .mascot, .mascot[data-mood] { animation: none; }
+  .screen.active .panel, .screen.active .overlay-panel, .pop, .tap-pop { animation: none; }
+}
+body.reduce-fx .mascot, body.reduce-fx .mascot[data-mood] { animation: none; }

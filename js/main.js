@@ -9,6 +9,7 @@ import * as input from './input.js';
 import * as editor from './editor.js';
 import * as analyzer from './analyzer.js';
 import * as progress from './progress.js';
+import * as motion from './motion.js';
 import { CONFIG } from './config.js';
 
 const DEFAULT_SETTINGS = {
@@ -56,6 +57,8 @@ function applySettings() {
   render.setTheme(settings.theme);
   render.setLeftHanded(settings.leftHanded);
   document.body.classList.toggle('theme-rwanda', settings.theme === 'rwanda');
+  document.body.classList.toggle('reduce-fx', !!settings.reduceEffects);
+  motion.setReducedMotion(!!settings.reduceEffects);
   i18n.setLanguage(settings.language);
   input.setBindings(settings.bindings);
   input.setStarKey(settings.starKey);
@@ -251,6 +254,7 @@ async function init() {
   });
 
   setupGlobalInput();
+  motion.bindPops(document);
 
   // URL params
   const params = new URLSearchParams(location.search);
