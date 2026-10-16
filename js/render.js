@@ -10,6 +10,7 @@ let dpr = Math.max(1, window.devicePixelRatio || 1);
 let W = 0, H = 0;
 let theme = 'neon';
 let leftHanded = false;
+let laneCount = 4; // 'tiles' = 4 lanes (default), 'guitar' = 5
 let beams = [];
 
 export function init(c) {
@@ -42,6 +43,8 @@ export function setTheme(t) {
 }
 export function setLeftHanded(v) { leftHanded = v; }
 export function getTheme() { return theme; }
+export function setLanes(n) { laneCount = (n === 5) ? 5 : 4; }
+export function getLanes() { return laneCount; }
 
 function initBeams() {
   beams = [];
@@ -85,23 +88,24 @@ function scaleAt(delta, spawnAhead) {
 
 function laneNorm(lane) {
   let l = lane;
-  if (leftHanded) l = 4 - lane;
-  return -1 + (2 * l + 1) / 5;
+  if (leftHanded) l = laneCount - 1 - lane;
+  return -1 + (2 * l + 1) / laneCount;
 }
 
 export function laneFromX(x) {
   const g = geom();
   const norm = (x - g.centerX) / g.halfAtHit;
   if (norm < -1.05 || norm > 1.05) return -1;
-  let lane = Math.floor(((Math.max(-1, Math.min(0.999, norm)) + 1) / 2) * 5);
-  if (leftHanded) lane = 4 - lane;
-  return Math.max(0, Math.min(4, lane));
+  let lane = Math.floor(((Math.max(-1, Math.min(0.999, norm)) + 1) / 2) * laneCount);
+  if (leftHanded) lane = laneCount - 1 - lane;
+  return Math.max(0, Math.min(laneCount - 1, lane));
 }
 
 export function draw(gameState, dt = 0.016) {
   particles.update(dt);
   const s = gameState;
   const e = theme === 'rwanda' ? 'rwanda' : 'neon';
+  if (s && s.laneCount) laneCount = s.laneCount;
   const g = geom();
 
   // stage background
@@ -188,8 +192,8 @@ function drawHighway(g, e, s) {
   const bpm = (s && s.chart && s.chart.bpm) ? s.chart.bpm : 0;
   const beatT = (s && typeof s.songTime === 'number') ? s.songTime : (performance.now() / 1000);
   const pulse = bpm ? (0.5 + 0.5 * Math.sin(beatT * (bpm / 60) * Math.PI * 2)) : 0.5;
-  for (let i = 0; i <= 5; i++) {
-    const norm = -1 + (i / 5) * 2;
+  for (let i = 0; i <= laneCount; i++) {
+    const norm = -1 + (i / laneCount) * 2;
     const xTop = centerX + norm * halfAtHorizon;
     const xBot = centerX + norm * halfAtHit;
     ctx.strokeStyle = `rgba(${e === 'rwanda' ? '249,227,0' : '150,220,255'},${0.07 + 0.12 * pulse})`;
@@ -201,9 +205,9 @@ function drawHighway(g, e, s) {
   }
 
   // lane tint strips
-  for (let i = 0; i < 5; i++) {
-    const n0 = -1 + (i / 5) * 2;
-    const n1 = -1 + ((i + 1) / 5) * 2;
+  for (let i = 0; i < laneCount; i++) {
+    const n0 = -1 + (i / laneCount) * 2;
+    const n1 = -1 + ((i + 1) / laneCount) * 2;
     const c = LANE_COLORS[i];
     ctx.globalAlpha = 0.06;
     ctx.fillStyle = c;
@@ -244,12 +248,12 @@ function drawHighway(g, e, s) {
 function drawLaneHighlights(g, s) {
   if (!s) return;
   const { hitLineY, horizonY, halfAtHit, halfAtHorizon, centerX } = g;
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < laneCount; i++) {
     const f = s.laneFlash[i];
     if (f <= 0.01) continue;
-    const dispLane = leftHanded ? 4 - i : i;
-    const n0 = -1 + (dispLane / 5) * 2;
-    const n1 = -1 + ((dispLane + 1) / 5) * 2;
+    const dispLane = leftHanded ? laneCount - 1 - i : i;
+    const n0 = -1 + (dispLane / laneCount) * 2;
+    const n1 = -1 + ((dispLane + 1) / laneCount) * 2;
     ctx.save();
     ctx.globalAlpha = 0.35 * f;
     ctx.fillStyle = LANE_GLOW[i];
@@ -279,7 +283,7 @@ function drawSustainsAndNotes(g, s) {
   const spawnAhead = spawnAheadTime(speed, diffMul);
   const t = s.songTime;
   const off = s.timeOffset || 0;
-  const laneW = (g.halfAtHit * 2) / 5;
+  const laneW = (g.halfAtHit * 2) / laneCount;
 
   // sustains first (behind notes)
   for (const n of s.chart.notes) {
@@ -436,9 +440,9 @@ function drawHitLine(g, s, e) {
   ctx.restore();
 
   // lane key labels
-  const laneW = (halfAtHit * 2) / 5;
-  for (let i = 0; i < 5; i++) {
-    const dispLane = leftHanded ? 4 - i : i;
+  const laneW = (halfAtHit * 2) / laneCount;
+  for (let i = 0; i < laneCount; i++) {
+    const dispLane = leftHanded ? laneCount - 1 - i : i;
     const x = centerX - halfAtHit + laneW * (dispLane + 0.5);
     ctx.save();
     ctx.globalAlpha = 0.35 + s.laneFlash[i] * 0.5;
@@ -742,8 +746,8 @@ export function drawIdle(dt = 0.016) {
 /* ---------- tile feedback (called from the hit/miss callbacks) ---------- */
 export function laneHitFx(lane, rating) {
   const g = geom();
-  const laneW = (g.halfAtHit * 2) / 5;
-  const dispLane = leftHanded ? 4 - lane : lane;
+  const laneW = (g.halfAtHit * 2) / laneCount;
+  const dispLane = leftHanded ? laneCount - 1 - lane : lane;
   const x = g.centerX - g.halfAtHit + laneW * (dispLane + 0.5);
   const y = g.hitLineY;
   if (rating === 'perfect') {
@@ -756,8 +760,8 @@ export function laneHitFx(lane, rating) {
 
 export function laneMissFx(lane) {
   const g = geom();
-  const laneW = (g.halfAtHit * 2) / 5;
-  const dispLane = leftHanded ? 4 - lane : lane;
+  const laneW = (g.halfAtHit * 2) / laneCount;
+  const dispLane = leftHanded ? laneCount - 1 - lane : lane;
   const x = g.centerX - g.halfAtHit + laneW * (dispLane + 0.5);
   particles.emit(x, g.hitLineY, 10, '#ef4444', 180, 0.4);
 }

@@ -30,6 +30,7 @@ const DEFAULT_SETTINGS = {
   screenShake: true,
   difficulty: 'normal',
   gameMode: 'lives',
+  laneMode: 'tiles',
   shuffle: false,
   repeat: false
 };
@@ -56,6 +57,7 @@ function applySettings() {
   audio.setSfxVolume(settings.sfxVolume);
   render.setTheme(settings.theme);
   render.setLeftHanded(settings.leftHanded);
+  render.setLanes(settings.laneMode === 'guitar' ? 5 : 4);
   document.body.classList.toggle('theme-rwanda', settings.theme === 'rwanda');
   document.body.classList.toggle('reduce-fx', !!settings.reduceEffects);
   motion.setReducedMotion(!!settings.reduceEffects);
@@ -260,6 +262,7 @@ async function init() {
   const params = new URLSearchParams(location.search);
   if (params.get('autoplay') === '1') autoplay = true;
   if (params.get('theme')) { settings.theme = params.get('theme'); applySettings(); }
+  if (params.get('lanes')) { settings.laneMode = params.get('lanes') === '5' ? 'guitar' : 'tiles'; applySettings(); }
   if (params.get('lang')) { settings.language = params.get('lang'); i18n.setLanguage(settings.language); }
   if (params.get('nofail') === '1') settings.noFail = true;
   if (params.get('speed')) { settings.noteSpeed = parseFloat(params.get('speed')) || 5; }

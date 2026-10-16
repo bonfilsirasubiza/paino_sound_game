@@ -56,6 +56,8 @@ export function createState() {
     newBest: false,
     starUsed: false,
     countdownValue: 3,
+    // lane layout: 'tiles' = 4 lanes (default), 'guitar' = 5 lanes
+    laneCount: 4,
     // game modes (docs/02): 'lives' = Ubuzima (3 hearts), 'classic' = one miss ends the run
     gameMode: 'lives',
     lives: 3,
@@ -87,10 +89,26 @@ export function startSong(song, difficulty, chart, settings, opts = {}) {
   state.difficulty = difficulty;
   state.settings = settings || {};
   state.autoplay = !!opts.autoplay;
+  const laneCount = (settings && settings.laneMode === 'guitar') ? 5 : 4;
+  state.laneCount = laneCount;
   state.chart = normalizeChart({
     ...chart,
     notes: (chart.notes || []).map((n) => ({ ...n, hit: false, judged: false, missed: false, holding: false, released: false, holdT: 0 }))
   });
+  // fold source lanes into laneCount, resolving simultaneous same-lane duplicates
+  const usedByTime = new Map();
+  for (const n of state.chart.notes) {
+    let l = ((n.lane % laneCount) + laneCount) % laneCount;
+    const tk = n.time.toFixed(3);
+    let used = usedByTime.get(tk);
+    if (!used) { used = new Set(); usedByTime.set(tk, used); }
+    if (used.has(l)) {
+      for (let c = 0; c < laneCount; c++) { if (!used.has(c)) { l = c; break; } }
+    }
+    used.add(l);
+    n.lane = l;
+  }
+  state.laneFlash = new Array(laneCount).fill(0);
   state.keys = state.chart.notes.map((_, i) => i);
   state.totalNotes = state.chart.notes.length;
   const mode = (settings && settings.gameMode) || 'lives';
@@ -199,7 +217,7 @@ function updateFlashes(dt) {
   if (s.missFlash > 0) s.missFlash = Math.max(0, s.missFlash - dt * 3);
   if (s.shake > 0) s.shake = Math.max(0, s.shake - dt * 40);
   if (s.comboFlash > 0) s.comboFlash = Math.max(0, s.comboFlash - dt * 3);
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < s.laneCount; i++) {
     const target = input.isLaneDown(i) ? 1 : 0;
     s.laneFlash[i] += (target - s.laneFlash[i]) * Math.min(1, dt * 20);
   }
@@ -275,6 +293,7 @@ function laneNoteCandidate(lane, t) {
 function onLaneDown(lane) {
   const s = state;
   if (!s || s.phase !== 'playing') return;
+  if (lane < 0 || lane >= s.laneCount) return;
   s.laneFlash[lane] = 1;
   if (s.autoplay) return;
   const t = s.songTime;

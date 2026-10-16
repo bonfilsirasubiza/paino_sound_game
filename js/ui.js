@@ -151,6 +151,17 @@ function buildMain() {
   panel.appendChild(modeRow);
   panel.appendChild(el('div', { class: 'mode-hint', text: settings.gameMode === 'classic' ? i18n.t('modeClassicHint') : i18n.t('modeLivesHint') }));
 
+  // lane layout: Tiles (4 lanes, default) vs Guitar (5 lanes)
+  const laneRow = el('div', { class: 'mode-toggle', style: { marginTop: '0.4rem' } });
+  [['tiles', i18n.t('modeTiles')], ['guitar', i18n.t('modeGuitar')]].forEach(([id, label]) => {
+    laneRow.appendChild(el('button', {
+      class: 'btn small' + ((settings.laneMode || 'tiles') === id ? ' active' : ''), text: label,
+      onClick: () => { settings.laneMode = id; save(); buildMain(); }
+    }));
+  });
+  panel.appendChild(laneRow);
+  panel.appendChild(el('div', { class: 'mode-hint', text: i18n.t('laneModeHint') }));
+
   const list = el('div', { class: 'menu-list', style: { margin: '0 auto' } });
   const mk = (label, fn) => el('button', { class: 'btn', onClick: fn, text: label });
   list.appendChild(mk(i18n.t('play'), () => { filter.tab = 'all'; showScreen('menu-library'); refreshLibrary(); }));
