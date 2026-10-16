@@ -38,6 +38,22 @@ export function demoSongs() {
   }));
 }
 
+let featuredCache = null;
+
+/** Curated featured picks (songs/featured.json), with a safe offline fallback. */
+export async function getFeatured() {
+  if (featuredCache) return featuredCache;
+  try {
+    const r = await fetch('songs/featured.json', { cache: 'force-cache' });
+    if (r.ok) {
+      const j = await r.json();
+      if (Array.isArray(j.featured) && j.featured.length) { featuredCache = j.featured; return featuredCache; }
+    }
+  } catch (e) { /* offline or blocked: fall through */ }
+  featuredCache = demoSongs().slice(0, 6).map((s) => ({ id: s.id, title: s.title, artist: s.artist, genre: s.genre }));
+  return featuredCache;
+}
+
 export async function loadLibrary() {
   const demos = demoSongs();
   const byId = new Map();

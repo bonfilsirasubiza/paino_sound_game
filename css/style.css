@@ -728,6 +728,32 @@ body.first-visit .game-title { animation: bootpop 0.8s cubic-bezier(0.2, 0.8, 0.
 /* hud quick-access leaderboard button (top-left, mirrors the pause button) */
 .hud-btn-lb { left: max(10px, env(safe-area-inset-left)); right: auto; }
 
+/* ---- featured strip (library) ---- */
+.featured-strip {
+  display: flex;
+  gap: 0.5rem;
+  overflow-x: auto;
+  padding: 0.1rem 0.1rem 0.6rem;
+  scrollbar-width: thin;
+}
+.featured-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex: 0 0 auto;
+  padding: 0.35rem 0.7rem;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.06);
+  color: inherit;
+  font-size: 0.82rem;
+  cursor: pointer;
+  transition: transform 0.15s ease, background 0.15s ease;
+}
+.featured-chip:hover, .featured-chip:active { background: rgba(255, 255, 255, 0.14); transform: translateY(-1px); }
+.featured-chip .fc-dot { width: 9px; height: 9px; border-radius: 50%; flex: 0 0 auto; }
+.featured-chip .fc-title { white-space: nowrap; max-width: 42vw; overflow: hidden; text-overflow: ellipsis; }
+
 /* ---- mascot ("Ingoma" drum) ---- */
 .mascot-wrap {
   position: relative;

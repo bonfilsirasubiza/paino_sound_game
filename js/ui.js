@@ -200,6 +200,26 @@ function buildLibrary() {
   });
   panel.appendChild(tabs);
 
+  // curated featured picks (songs/featured.json) - quick play
+  const strip = el('div', { class: 'featured-strip' });
+  panel.appendChild(strip);
+  library.getFeatured().then((items) => {
+    if (!items || !items.length) { strip.style.display = 'none'; return; }
+    const songs = library.demoSongs();
+    for (const it of items) {
+      const song = songs.find((s) => s.id === it.id) || library.getLibrary().find((s) => s.id === it.id);
+      if (!song) continue;
+      const chip = el('button', {
+        class: 'featured-chip',
+        title: it.title,
+        onClick: () => { if (callbacks.startGame) callbacks.startGame({ song, difficulty: settings.difficulty || 'normal' }); }
+      });
+      chip.appendChild(el('span', { class: 'fc-dot', style: { background: it.accent || '#888' } }));
+      chip.appendChild(el('span', { class: 'fc-title', text: it.title }));
+      strip.appendChild(chip);
+    }
+  });
+
   const controls = el('div', { class: 'row', style: { marginBottom: '0.5rem' } });
   const search = el('input', {
     type: 'search', placeholder: i18n.t('search'), class: 'grow',
