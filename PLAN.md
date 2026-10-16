@@ -1,151 +1,80 @@
-# PLAN.md - Rwandan Guitar Hero Clone (rhythm game)
+# PLAN.md — ISHEMA Piano Beatz overhaul checklist
 
-## Overview
-Build a complete, polished Guitar Hero / Clone Hero style rhythm game for the web browser, themed around Rwandan music, using only plain HTML, CSS, JavaScript (ES modules), Canvas API, and Web Audio API. No frameworks, no build tools, no external libraries. Runs with `python -m http.server 8000`. All data stays local (no uploads).
+Tick an item only after it is tested. `AUDIT.md` holds the evidence-based baseline.
 
-## Architecture
-### High-level
-- Single-page app (index.html) loads ES modules from js/
-- Game loop driven by `requestAnimationFrame` (render) and audio-time-based scheduling (game logic) using `AudioContext.currentTime` + chart offset + calibration
-- Web Audio API generates 3 demo songs and hit/miss SFX; loads user audio files (File/ArrayBuffer) and decodes via `AudioContext.decodeAudioData`
-- IndexedDB (via `indexedDB` API) stores library (songs, charts, tags, covers, best scores), settings
-- Modules communicate via events/simple state objects
+## Safety / setup
+- [x] Backup commit before overhaul (`c93fa44`)
+- [x] BEFORE screenshots in `screenshots/before/`
+- [x] `AUDIT.md` written from real testing
+- [x] Rebuild `PLAN.md` (this file)
 
-### Sync strategy
-- Never use frame count for note timing. Compute spawn/hit positions from `audioCtx.currentTime`. 
-- Chart time in seconds (native format). 
-- Offset: `chart.offset + calibration.offset` applied.
-- Scheduler pre-spawns notes in lookahead window (e.g. 2–3s ahead) to avoid underruns.
+## Phase 0 — Rename & clean
+- [x] Rename to "ISHEMA Piano Beatz"/"ISHEMA" across code, docs, i18n, manifest, SW, share, export names (done pre-overhaul)
+- [x] IndexedDB/localStorage key rename + migration (done pre-overhaul)
+- [ ] `tools/check_i18n.mjs`: fail on missing/unused keys or raw keys on screen
+- [ ] `NEEDS_REVIEW_RW.md` complete list (exists; verify)
+- [ ] Confirm prompt's bug list is absent (see AUDIT.md) — no action needed, document only
 
-### Rendering
-- 2D Canvas with `devicePixelRatio` scaling. Highway rendered with slight 3D perspective (transform/warp). 
-- Object pooling for notes, particles, trails. Only draw visible objects (frustum culling by Y/time).
-- 60 FPS target, low GC.
+## Phase 1 — Core gameplay (Tiles)
+- [ ] 4-lane Tiles mode (default): full-height lanes, big rounded tiles, hit zone ~78%, centered max 520 px
+- [ ] Tile types: tap, hold, double, slide (2–3 lane), drag-path
+- [ ] Combo ×1–×4, Melody Points, 3-star goals, progress bar with 40/70/100% markers, 3-2-1 countdown, pause + resume countdown, auto-pause on hide
+- [ ] Rules: Classic (miss ends) / Lives (3 hearts); difficulty windows per docs/02, tighter on Expert
+- [ ] Difficulties Byoroshye/Hagati/Bikomeye/Inzobere; Expert unlock after 3★ Hard
+- [ ] Human-playability validator + fix failing charts
+- [ ] Tap sound = melody note (inanga pluck + soft kick); haptics (Perfect, slide)
+- [ ] Guitar mode (5-lane) kept; big notes; meters visible; key letters no overlap
+- [ ] Progression: level/XP/ranks, daily challenge, monthly event tokens, skins, practice mode + speed w/o pitch, ghost line
+- [ ] Calibration + offset; first-launch flow (language, calibration, tutorial)
 
-### Data model (native chart)
-```json
-{
-  "title": "string",
-  "artist": "string",
-  "genre": "string",
-  "bpm": number,
-  "offset": number,
-  "audio": "string|object",
-  "notes": [
-    {"time": number, "lane": 0, "length": number}
-  ]
-}
-```
-Lanes 0-4: green(0), red(1), yellow(2), blue(3), orange(4).
+## Phase 1B — Vertical board
+- [x] Vertical top-to-bottom board, tiles fall in time (partial: uncommitted straight-board work)
+- [ ] Glowing beat-pulsing lane dividers, mood-colored frame
+- [ ] Glass tiles with shape icons (color-blind), grow 4% near hit line
+- [ ] Hold drain fill, slide chevrons, double bridge, first "Tangira" + golden finale tile
+- [ ] Reactions: Perfect squash+fire sparks, Good ice shards, miss red shake+fall, hold trail, lane light-up
+- [ ] Next-2 preview brighter; optional tilt camera (off in reduce effects)
+- [ ] Speed = base(diff) × (BPM/100)^0.5 × setting; spawn = hit − (hitY+h)/speed; tempo surge easing
 
-### File layout
-```
-index.html
-css/
-  style.css
-js/
-  main.js        # bootstrap, routes/screens, global state
-  audio.js       # Web Audio, SFX, decode, preview, autoplay
-  chart.js       # chart loading/parse/save, native + .chart parser
-  game.js        # game state, timing, scoring, hit detection, scheduler
-  input.js       # keyboard, touch, gamepad, remap, calibration
-  render.js      # canvas rendering, highway, notes, effects
-  ui.js          # menus, screens, DOM UI
-  library.js     # index.json load, scan, import folder/dragdrop, tags, ID3
-  analyzer.js    # BPM/offset detection, auto-chart generation (chunked)
-  editor.js      # chart editor (waveform/timeline, tools, snap)
-  storage.js     # IndexedDB + localStorage
-  i18n.js        # Kinyarwanda/English
-  particles.js   # particles, trails, effects
-  utils.js       # helpers, pooling, math
-tools/
-  make_index.py
-songs/
-  index.json
-  rwanda/        # user music (empty)
-README.md
-PLAN.md
-```
+## Phase 2 — Songs
+- [ ] Featured artists `songs/featured.json` (6 entries) + attach-my-file flow (IndexedDB local)
+- [ ] Match `songs/rwanda/` files via `tools/make_index.py`
+- [ ] Free music category (generated/short originals; network trimmed only if verified)
+- [ ] `tools/check_release.py` fails on unlicensed audio (prove fail + pass)
+- [ ] Menu music loop with mute + fade + cache-first
 
-## Phases and Checklist
+## Phase 3 — UI redesign
+- [ ] Home/Library/Game/Results/Settings/Shop/Leaderboard/... redesigned per docs/03
+- [ ] Themes Neon/Rwanda/Umuriro n'Urubura with live transition
+- [ ] Animated boards: Leaderboard, Achievements, Daily Rewards, Stats, Lucky wheel
+- [ ] Reduce effects + prefers-reduced-motion + adaptive quality
 
-### PHASE A: Core engine (skeleton + bootstrap) - DONE
-- [x] index.html with ES modules, canvas, UI containers, no external refs
-- [x] css/style.css base (responsive, themes, layout)
-- [x] js/utils.js (clamp, lerp, timeToY, pooling, ID generation)
-- [x] js/main.js (app init, screen router, first-click unlock AudioContext)
-- [x] js/audio.js (AudioContext, master/musiceffects volumes, decode, resume on gesture)
-- [x] js/chart.js (native format load/save, validate)
-- [x] js/game.js (game state, countdown 3-2-1, timing model, hit windows constants)
-- [x] js/input.js (key defaults A,S,D,F,G, remap, touch, gamepad)
-- [x] js/render.js (canvas setup DPR, clear, basic highway, note draw placeholder)
-- [x] js/ui.js (screens: Main, Play, Library, Import, Editor, Settings, Calibration, HowToPlay, Pause, Results)
-- [x] js/storage.js (localStorage settings, IndexedDB skeleton)
-- [x] js/i18n.js (en/rw)
-- [x] Basic app boots, no console errors, can navigate menus
+## Phase 3B — Motion / emotion / interaction
+- [ ] `js/ui/motion.js`, `js/ui/emotion.js`, `js/ui/mascot.js`
+- [ ] Count-ups, staggers, skeletons, animated SVG icons, transitions
+- [ ] Mood engine (color/sound only, never timing), crowd sounds, encouragement pools
+- [ ] Haptics patterns; interactive home (mascot, ripples, carousel)
 
-### PHASE B: Audio and demo songs - DONE
-- [x] js/audio.js SFX: hit, miss using oscillators (distinct tones)
-- [x] Generate 3 ORIGINAL Rwanda-inspired demo songs with Web Audio (ingoma drums: low/high, shakers, handclaps, pentatonic melody). Each >=120 notes.
-- [x] Create hand-made charts for all 3 (>=120 notes each), native format
-- [x] Embed/demo data or generate on-the-fly; playable immediately with no external files
-- [x] songs/index.json includes demo entries (demos always available; index.json for scanned files)
-- [x] Audio sync verified with simple playback
+## Phase 4 — Images
+- [ ] Licensed photos OR generated gradient+imigongo fallback; `CREDITS.md`; Credits screen
 
-### PHASE C: Library and import - DONE
-- [x] songs/index.json structure + tools/make_index.py (scan songs/rwanda for MP3/WAV/OGG/M4A, title/artist from "Artist - Title.ext" or ID3 fallback, write index)
-- [x] js/library.js load songs/index.json + entries
-- [x] Import Folder (webkitdirectory, multiple), drag & drop many files
-- [x] ID3 parser (title, artist, album, cover art) basic, fallback cleaned filename
-- [x] Skip undecodable, list failures; progress bar one song at a time
-- [x] Save to IndexedDB (songs, charts, tags, covers, best scores), avoid duplicates (title+fileSize)
-- [x] Tag song or whole folder as "Rwandan"; filter tabs All/Rwandan/Other/Favorites; search; genre filter; song cards; 10s preview
-- [x] Play Random Rwandan, Play All (playlist) with shuffle/repeat, auto-next after results
+## Phase 5 — Business stubs & store
+- [ ] PurchaseProvider/AdProvider/AuthProvider stubs; coin packs; VIP; rewarded-ad mock
+- [ ] Sharing/referral; roadmap; local analytics export
+- [ ] Store kit + store-listing (rw/en) + privacy/deploy docs
 
-### PHASE D: Analyzer and auto-charts - DONE
-- [x] js/analyzer.js BPM detection (energy peaks/beat tracking), beat offset
-- [x] Auto-generate Easy/Normal/Hard/Expert charts with lane patterns, chords, sustains; louder sections -> more notes
-- [x] Manual BPM/offset correction + regenerate
-- [x] Chunked processing (no UI freeze), works on imported audio
-- [x] Charts saved per difficulty
-
-### PHASE E: Chart editor - DONE
-- [x] js/editor.js waveform + timeline UI, play/pause/seek, place/delete notes, live recording during playback
-- [x] Sustain length, beat-grid snap (1/1,1/2,1/4,1/8)
-- [x] BPM/offset controls, export chart.json, save to library
-- [x] Parse Clone Hero .chart (Song, SyncTrack, Easy/Medium/Hard/Expert Single) -> native
-
-### PHASE F: Gameplay, UI, themes, languages - DONE
-- [x] js/game.js full: hit detection with Perfect 50ms, Good 100ms, Miss >150ms; stray keys reduce life slightly
-- [x] Sustains + chords, scoring Perfect100 Good50, combo x1–x4, rock meter, No Fail, Star Power (fill on streak, Space, double score)
-- [x] 3-2-1 countdown, Pause (Escape), audio suspend/resume, auto-pause on focus loss
-- [x] js/audio.js volumes music/SFX
-- [x] Calibration screen (tap to beat) + manual offset slider
-- [x] Difficulties Easy/Normal/Hard/Expert affect density/speed/windows/life drain; note speed 1-10
-- [x] Screens complete: Main, Library, Import, Editor, Settings, Calibration, HowToPlay, Pause, Results (grades S/A/B/C/D/F, 1-5 stars, New Best)
-- [x] Visuals: dark stage, light beams, neon lanes/notes/trails, hit flash, particles, lane highlight, combo fire, optional screen shake
-- [x] Rwanda theme (blue/yellow/green) + neon; Kinyarwanda/English; keyboard nav, contrast
-- [x] Settings saved (localStorage), key remap, left-handed, FPS toggle, reduce effects
-- [x] Export/Import Library JSON (charts/tags/settings/scores, no audio)
-- [x] Edge cases: invalid files, empty charts, short songs, end, retries, resize, audio blocked until first click
-
-### PHASE G: Polish and testing - DONE
-- [x] Autoplay debug (?autoplay=1) hits every note perfectly; verified sync/scoring/combo/star power/results on all 3 demo songs (480/480, 636/636, 639/639 perfect, 0 miss, grade S, star power full)
-- [x] Generated 20 test audio files (in-memory WAV), imported folder, verified progress, BPM detection (within 0.7 BPM), 4 diffs, Rwandan tab, sync, scores saved, persists in IndexedDB
-- [x] Tested pause/resume (audio suspend preserves songTime), remap, sustains, chords, playlist (random Rwandan, all, shuffle, repeat), theme/lang, editor export, .chart import, invalid-file handling
-- [x] Console error check via headless harness (tools/headless_test.mjs): 0 errors on boot and across all suites
-- [x] README.md complete with instructions
-- [x] Final review pass, all PLAN items ticked, summary
-
-## Testing plan
-- Unit-like sanity per module after phase
-- Integration per phase end
-- Full regression at G
-- Memory: no leaks on retries/imports (pooling verified)
+## Phase 6 — Testing
+- [ ] i18n checker passes; validator passes all charts
+- [ ] Autoplay all songs/difficulties both modes: 100% acc, 0 errors, drift < 5 ms
+- [ ] Simulated human taps ±30 ms
+- [ ] Attach flow + `check_release.py` (fail/pass)
+- [ ] Navigation, offline reload, reduced motion, migration
+- [ ] Perf 4× CPU throttle at 360×800; cold start < 2 s; no leaks; 0 network during play
+- [ ] Motion/interaction/mood tests
+- [ ] AFTER screenshots (3 themes × 2 langs) + FINAL_REPORT + commit
 
 ## Definition of Done
-- [x] Every item in PLAN.md ticked and verified
-- [x] python -m http.server 8000 works, plays 3 demo songs immediately, no extra files needed (verified 3 demos full-combo)
-- [x] No console errors, no broken buttons (headless: 0 errors across all suites; 18/18 + 9/9 tests pass)
-- [x] README.md complete (run, controls, add Rwandan songs, tagging, fix BPM, editor, calibration, troubleshooting)
-- [x] Summary at end as required
+- [ ] Every item ticked with evidence; no console errors, dead buttons, raw keys or foreign text
+- [ ] Runs offline, installable PWA
+- [ ] No copyrighted media; credits complete; `check_release.py` enforced
+- [ ] Docs updated; commit if git available

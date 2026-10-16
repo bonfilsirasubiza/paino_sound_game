@@ -511,3 +511,19 @@ export function t(key, vars) {
 export function getCurrentLanguage() {
   return currentLang;
 }
+
+export function getKeys(lang = 'en') {
+  return Object.keys(translations[lang] || {});
+}
+
+export function hasKey(key, lang = 'en') {
+  return !!translations[lang] && Object.prototype.hasOwnProperty.call(translations[lang], key);
+}
+
+export function getLangData(lang = 'en') {
+  return translations[lang] || {};
+}
+
+export function allLanguages() {
+  return Object.keys(translations);
+}
