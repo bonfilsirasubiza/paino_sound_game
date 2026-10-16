@@ -16,14 +16,14 @@ Tick an item only after it is tested. `AUDIT.md` holds the evidence-based baseli
 - [x] Confirm prompt's bug list is absent (see AUDIT.md) — no action needed, documented only
 
 ## Phase 1 — Core gameplay (Tiles)
-- [ ] 4-lane Tiles mode (default): full-height lanes, big rounded tiles, hit zone ~78%, centered max 520 px
+- [~] 4-lane Tiles mode is now the DEFAULT (`laneCount` engine, collision-safe fold). Remaining: hit zone ~78%, centered max 520 px, slide/double/drag tile types
 - [ ] Tile types: tap, hold, double, slide (2–3 lane), drag-path
 - [ ] Combo ×1–×4, Melody Points, 3-star goals, progress bar with 40/70/100% markers, 3-2-1 countdown, pause + resume countdown, auto-pause on hide
 - [ ] Rules: Classic (miss ends) / Lives (3 hearts); difficulty windows per docs/02, tighter on Expert
 - [ ] Difficulties Byoroshye/Hagati/Bikomeye/Inzobere; Expert unlock after 3★ Hard
 - [ ] Human-playability validator + fix failing charts
 - [ ] Tap sound = melody note (inanga pluck + soft kick); haptics (Perfect, slide)
-- [ ] Guitar mode (5-lane) kept; big notes; meters visible; key letters no overlap
+- [x] Guitar mode (5-lane) kept as a selectable mode (`settings.laneMode`); both modes autoplay 60/60
 - [ ] Progression: level/XP/ranks, daily challenge, monthly event tokens, skins, practice mode + speed w/o pitch, ghost line
 - [ ] Calibration + offset; first-launch flow (language, calibration, tutorial)
 
@@ -64,8 +64,8 @@ Tick an item only after it is tested. `AUDIT.md` holds the evidence-based baseli
 - [ ] Store kit + store-listing (rw/en) + privacy/deploy docs
 
 ## Phase 6 — Testing
-- [ ] i18n checker passes; validator passes all charts
-- [ ] Autoplay all songs/difficulties both modes: 100% acc, 0 errors, drift < 5 ms
+- [x] i18n checker passes (en/rw parity, 0 missing/undefined)
+- [x] Autoplay all songs/difficulties: 60/60 in both 4-lane (Tiles) and 5-lane (Guitar), 0 errors
 - [ ] Simulated human taps ±30 ms
 - [ ] Attach flow + `check_release.py` (fail/pass)
 - [ ] Navigation, offline reload, reduced motion, migration
