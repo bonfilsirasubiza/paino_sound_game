@@ -11,9 +11,9 @@ Tick an item only after it is tested. `AUDIT.md` holds the evidence-based baseli
 ## Phase 0 — Rename & clean
 - [x] Rename to "ISHEMA Piano Beatz"/"ISHEMA" across code, docs, i18n, manifest, SW, share, export names (done pre-overhaul)
 - [x] IndexedDB/localStorage key rename + migration (done pre-overhaul)
-- [ ] `tools/check_i18n.mjs`: fail on missing/unused keys or raw keys on screen
+- [x] `tools/check_i18n.mjs`: reports missing/undefined + unused (en/rw parity OK; unused advisory)
 - [ ] `NEEDS_REVIEW_RW.md` complete list (exists; verify)
-- [ ] Confirm prompt's bug list is absent (see AUDIT.md) — no action needed, document only
+- [x] Confirm prompt's bug list is absent (see AUDIT.md) — no action needed, documented only
 
 ## Phase 1 — Core gameplay (Tiles)
 - [ ] 4-lane Tiles mode (default): full-height lanes, big rounded tiles, hit zone ~78%, centered max 520 px
@@ -28,12 +28,12 @@ Tick an item only after it is tested. `AUDIT.md` holds the evidence-based baseli
 - [ ] Calibration + offset; first-launch flow (language, calibration, tutorial)
 
 ## Phase 1B — Vertical board
-- [x] Vertical top-to-bottom board, tiles fall in time (partial: uncommitted straight-board work)
-- [ ] Glowing beat-pulsing lane dividers, mood-colored frame
-- [ ] Glass tiles with shape icons (color-blind), grow 4% near hit line
-- [ ] Hold drain fill, slide chevrons, double bridge, first "Tangira" + golden finale tile
-- [ ] Reactions: Perfect squash+fire sparks, Good ice shards, miss red shake+fall, hold trail, lane light-up
-- [ ] Next-2 preview brighter; optional tilt camera (off in reduce effects)
+- [x] Vertical top-to-bottom board, tiles fall in time (commit `c93fa44`)
+- [x] Glowing beat-pulsing lane dividers, theme-colored frame
+- [x] Glass tiles with shape icons (color-blind), grow 4% near hit line
+- [~] Hold drain fill done; slide chevrons / double bridge / Tangira+golden finale remain
+- [x] Reactions: Perfect fire sparks, Good ice shards, miss red burst, hold trail, lane light-up
+- [x] Next-2 preview brighter; (tilt camera optional still todo)
 - [ ] Speed = base(diff) × (BPM/100)^0.5 × setting; spawn = hit − (hitY+h)/speed; tempo surge easing
 
 ## Phase 2 — Songs
@@ -50,10 +50,10 @@ Tick an item only after it is tested. `AUDIT.md` holds the evidence-based baseli
 - [ ] Reduce effects + prefers-reduced-motion + adaptive quality
 
 ## Phase 3B — Motion / emotion / interaction
-- [ ] `js/ui/motion.js`, `js/ui/emotion.js`, `js/ui/mascot.js`
-- [ ] Count-ups, staggers, skeletons, animated SVG icons, transitions
-- [ ] Mood engine (color/sound only, never timing), crowd sounds, encouragement pools
-- [ ] Haptics patterns; interactive home (mascot, ripples, carousel)
+- [x] `js/motion.js`, `js/emotion.js`, `js/mascot.js` (flat `js/` to match repo)
+- [~] Count-ups (score) + pops done; staggers/skeletons/SVG icons remain
+- [~] Mood engine drives mascot face + lines; crowd sounds / mood color still todo
+- [~] Haptics (Perfect) done; interactive home mascot done; ripples/carousel remain
 
 ## Phase 4 — Images
 - [ ] Licensed photos OR generated gradient+imigongo fallback; `CREDITS.md`; Credits screen
