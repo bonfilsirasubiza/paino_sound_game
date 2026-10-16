@@ -20,6 +20,9 @@ export const CONFIG = {
   referralReward: 30,          // coins granted when a friend's code is entered
   referralCodePrefix: 'INJ',
 
+  // --- Ads (mock rewarded) -----------------------------------------------
+  rewardedAdCoins: 25,         // coins granted by the mock rewarded ad
+
   // --- Economy ------------------------------------------------------------
   startingCoins: 0,
   coinsPerStar: 10,            // base reward when a run ends
@@ -56,6 +59,9 @@ export const COIN_PACKS = [
 
 // Removal of ads (one-off purchase).
 export const REMOVE_ADS_PRODUCT = { id: 'remove_ads', priceRwf: 3000, labelKey: 'removeAds' };
+
+// VIP membership (mock, display-only price).
+export const VIP_PRODUCT = { id: 'vip', priceRwf: 9900, labelKey: 'vip' };
 
 // Payment methods shown besides coin packs / Remove Ads. Clearly marked as
 // "Vuba aha / Coming soon" and wired behind the PurchaseProvider interface.

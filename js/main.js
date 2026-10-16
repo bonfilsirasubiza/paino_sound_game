@@ -10,6 +10,7 @@ import * as editor from './editor.js';
 import * as analyzer from './analyzer.js';
 import * as progress from './progress.js';
 import * as motion from './motion.js';
+import { auth } from './auth.js';
 import { CONFIG } from './config.js';
 
 const DEFAULT_SETTINGS = {
@@ -273,6 +274,7 @@ async function init() {
   ui.showScreen('menu-main');
 
   progress.recordEvent('app_open', { version: CONFIG.version });
+  auth.signIn().catch(() => {});
   setupPWA();
 
   requestAnimationFrame(mainLoop);

@@ -8,6 +8,7 @@ import * as progress from './progress.js';
 import * as share from './share.js';
 import * as artists from './artists.js';
 import { purchase } from './purchase.js';
+import { ads } from './ads.js';
 import { CONFIG, COIN_PACKS, PAYMENT_METHODS } from './config.js';
 import { createMascot } from './mascot.js';
 import { setMood, getMood, moodFromResults } from './emotion.js';
@@ -1076,6 +1077,28 @@ function buildShop() {
   }));
   panel.appendChild(raRow);
 
+  // VIP membership (mock)
+  const vip = purchase.getVipProduct();
+  const vipRow = el('div', { class: 'shop-row vip' });
+  vipRow.appendChild(el('div', { class: 'grow' }, [
+    el('div', { style: { fontWeight: '700' }, text: (progress.isVip() ? '\u2713 ' : '\u2B50 ') + i18n.t('vip') }),
+    el('div', { style: { fontSize: '0.8rem', opacity: '0.7' }, text: i18n.t('vipDesc') })
+  ]));
+  vipRow.appendChild(el('div', { class: 'pack-price', text: vip.priceRwf + ' RWF' }));
+  vipRow.appendChild(el('button', {
+    class: 'btn primary', text: i18n.t('buyVip'), onClick: () => doPurchase('vip')
+  }));
+  panel.appendChild(vipRow);
+
+  // Rewarded ad (mock, offline)
+  const adRow = el('div', { class: 'shop-row' });
+  adRow.appendChild(el('div', { class: 'grow' }, [
+    el('div', { style: { fontWeight: '700' }, text: '\u25B6 ' + i18n.t('watchAd') }),
+    el('div', { style: { fontSize: '0.8rem', opacity: '0.7' }, text: '\u25C9 +' + CONFIG.rewardedAdCoins })
+  ]));
+  adRow.appendChild(el('button', { class: 'btn', text: i18n.t('watchAd'), onClick: () => doWatchAd() }));
+  panel.appendChild(adRow);
+
   // Payment methods (mock, coming soon)
   panel.appendChild(el('div', { class: 'shop-sub', text: i18n.t('payMethods') }));
   const payRow = el('div', { class: 'row' });
@@ -1096,7 +1119,18 @@ async function doPurchase(productId) {
   if (!res.ok) { showToast(i18n.t('purchaseFail')); return; }
   if (res.coins) { progress.addCoins(res.coins); showToast('\u25C9 +' + res.coins + ' ' + i18n.t('coins')); }
   if (res.removeAds) { progress.markAdsRemoved(); showToast(i18n.t('adsRemoved')); }
+  if (res.vip) { progress.setVip(true); showToast(i18n.t('vip')); }
   progress.recordEvent('purchase_mock', { productId });
+  buildShop();
+}
+
+async function doWatchAd() {
+  if (!ads.isAvailable()) { showToast(i18n.t('adUnavailable')); return; }
+  const res = await ads.showRewarded();
+  if (!res.ok) { showToast(res.reason === 'cooldown' ? i18n.t('adCooldown') : i18n.t('adUnavailable')); return; }
+  progress.addCoins(res.amount);
+  progress.recordEvent('rewarded_ad_mock', { amount: res.amount });
+  showToast('\u25C9 +' + res.amount + ' ' + i18n.t('adReward'));
   buildShop();
 }
 

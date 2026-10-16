@@ -7,7 +7,7 @@
 // network calls: it resolves locally after a short delay.
 // ---------------------------------------------------------------------------
 
-import { COIN_PACKS, REMOVE_ADS_PRODUCT, PAYMENT_METHODS } from './config.js';
+import { COIN_PACKS, REMOVE_ADS_PRODUCT, VIP_PRODUCT, PAYMENT_METHODS } from './config.js';
 
 /**
  * Contract every provider must satisfy.
@@ -43,7 +43,8 @@ export class MockPurchaseProvider extends PurchaseProvider {
         id: p.id, kind: 'coins', coins: p.coins + (p.bonus || 0),
         baseCoins: p.coins, bonus: p.bonus || 0, priceRwf: p.priceRwf, labelKey: p.labelKey
       })),
-      { id: REMOVE_ADS_PRODUCT.id, kind: 'removeAds', coins: 0, priceRwf: REMOVE_ADS_PRODUCT.priceRwf, labelKey: REMOVE_ADS_PRODUCT.labelKey }
+      { id: REMOVE_ADS_PRODUCT.id, kind: 'removeAds', coins: 0, priceRwf: REMOVE_ADS_PRODUCT.priceRwf, labelKey: REMOVE_ADS_PRODUCT.labelKey },
+      { id: VIP_PRODUCT.id, kind: 'vip', coins: 0, priceRwf: VIP_PRODUCT.priceRwf, labelKey: VIP_PRODUCT.labelKey }
     ];
   }
 
@@ -52,6 +53,8 @@ export class MockPurchaseProvider extends PurchaseProvider {
   getProducts() { return this._products.filter((p) => p.kind === 'coins'); }
 
   getRemoveAdsProduct() { return this._products.find((p) => p.kind === 'removeAds'); }
+
+  getVipProduct() { return this._products.find((p) => p.kind === 'vip'); }
 
   async purchase(productId, opts = {}) {
     const method = opts.method || 'mock';
@@ -64,6 +67,7 @@ export class MockPurchaseProvider extends PurchaseProvider {
     // Simulate a short local "processing" delay (no network).
     await new Promise((r) => setTimeout(r, 280));
     if (product.kind === 'removeAds') return { ok: true, removeAds: true, method, mock: true };
+    if (product.kind === 'vip') return { ok: true, vip: true, method, mock: true };
     return { ok: true, coins: product.coins, method, productId, mock: true };
   }
 }
