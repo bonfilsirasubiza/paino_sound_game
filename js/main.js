@@ -90,7 +90,13 @@ async function handleStartGame({ song, difficulty, playlist: pl, index = 0 }) {
     await audio.unlock();
     game.initGame({
       onEnd: handleEnd,
-      onPauseRequest: requestPause
+      onPauseRequest: requestPause,
+      onHit: (lane, rating) => {
+        render.laneHitFx(lane, rating);
+        if (settings.reduceEffects) return;
+        if (navigator.vibrate) navigator.vibrate(rating === 'perfect' ? [12, 20, 12] : 10);
+      },
+      onMiss: (lane) => render.laneMissFx(lane)
     });
     game.startSong(song, difficulty, chart, settings, { autoplay, buffer });
     game.setBufferHandle(buffer);

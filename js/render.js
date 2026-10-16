@@ -184,12 +184,15 @@ function drawHighway(g, e, s) {
   ctx.closePath();
   ctx.fill();
 
-  // lane separators
+  // lane dividers pulse with the beat
+  const bpm = (s && s.chart && s.chart.bpm) ? s.chart.bpm : 0;
+  const beatT = (s && typeof s.songTime === 'number') ? s.songTime : (performance.now() / 1000);
+  const pulse = bpm ? (0.5 + 0.5 * Math.sin(beatT * (bpm / 60) * Math.PI * 2)) : 0.5;
   for (let i = 0; i <= 5; i++) {
     const norm = -1 + (i / 5) * 2;
     const xTop = centerX + norm * halfAtHorizon;
     const xBot = centerX + norm * halfAtHit;
-    ctx.strokeStyle = 'rgba(255,255,255,0.10)';
+    ctx.strokeStyle = `rgba(${e === 'rwanda' ? '249,227,0' : '150,220,255'},${0.07 + 0.12 * pulse})`;
     ctx.lineWidth = 1.5;
     ctx.beginPath();
     ctx.moveTo(xTop, horizonY);
@@ -305,23 +308,30 @@ function drawSustainsAndNotes(g, s) {
     ctx.restore();
   }
 
+  // next-2 lookahead: slightly brighter so players can read ahead
+  const upcoming = [];
+  for (const n of s.chart.notes) {
+    if (!n.judged && !n.missed) { upcoming.push(n); if (upcoming.length >= 2) break; }
+  }
+  const preview = new Set(upcoming);
+
   // notes
   for (const n of s.chart.notes) {
     if (n.missed) continue;
     const delta = (n.time + off) - t;
     if (delta > spawnAhead) continue;
     if (n.judged && !n.holding) {
-      // brief flash for hit notes handled by particles; skip
       if (delta < -0.12) continue;
     }
     if (delta < -spawnAhead * 0.5) continue;
     const p = scaleAt(delta, spawnAhead);
     const pos = noteScreenPos(g, n.lane, p);
-    const w = laneW * 0.86;
-    const h = Math.max(16, laneW * 0.5);
+    const grow = 1 + 0.04 * Math.min(1, Math.max(0, p)); // tiles grow as they near the line
+    const tw = laneW * 0.86 * grow;
+    const th = Math.max(16, laneW * 0.5) * grow;
     const color = LANE_COLORS[n.lane];
-    // fade tiles in as they enter from the top edge (no pop-in)
     const appear = Math.max(0, Math.min(1, p / 0.12));
+    const isPreview = preview.has(n);
 
     ctx.save();
     if (n.hit && !n.missed) {
@@ -330,28 +340,74 @@ function drawSustainsAndNotes(g, s) {
     } else {
       ctx.globalAlpha = appear;
     }
+
     // trail
-    const trailGrad = ctx.createLinearGradient(pos.x, pos.y - h * 4, pos.x, pos.y);
+    const trailGrad = ctx.createLinearGradient(pos.x, pos.y - th * 4, pos.x, pos.y);
     trailGrad.addColorStop(0, 'rgba(255,255,255,0)');
     trailGrad.addColorStop(1, color);
     ctx.fillStyle = trailGrad;
     ctx.globalAlpha *= 0.22;
-    ctx.fillRect(pos.x - w / 2, pos.y - h * 4, w, h * 4);
+    ctx.fillRect(pos.x - tw / 2, pos.y - th * 4, tw, th * 4);
     ctx.globalAlpha = n.hit && !n.missed ? Math.max(0, 1 - (-delta) * 6) : appear;
 
-    // tile
-    ctx.shadowBlur = 16;
+    // glass tile: dark core + colored inner edge + inner glow
+    ctx.shadowBlur = 14 + (isPreview ? 10 : 0);
     ctx.shadowColor = LANE_GLOW[n.lane];
-    ctx.fillStyle = color;
-    roundRect(ctx, pos.x - w / 2, pos.y - h / 2, w, h, Math.min(w, h) * 0.24);
+    ctx.fillStyle = 'rgba(9,13,20,0.86)';
+    roundRect(ctx, pos.x - tw / 2, pos.y - th / 2, tw, th, Math.min(tw, th) * 0.24);
     ctx.fill();
-    // highlight
     ctx.shadowBlur = 0;
-    ctx.fillStyle = 'rgba(255,255,255,0.55)';
-    roundRect(ctx, pos.x - w / 2 + w * 0.10, pos.y - h / 2 + h * 0.16, w * 0.80, h * 0.30, h * 0.15);
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = color;
+    ctx.stroke();
+
+    const ig = ctx.createLinearGradient(0, pos.y - th / 2, 0, pos.y + th / 2);
+    ig.addColorStop(0, hexA(color, isPreview ? 0.50 : 0.36));
+    ig.addColorStop(0.55, hexA(color, 0.06));
+    ig.addColorStop(1, hexA(color, 0));
+    ctx.fillStyle = ig;
+    roundRect(ctx, pos.x - tw / 2 + 2, pos.y - th / 2 + 2, tw - 4, th - 4, Math.min(tw, th) * 0.2);
     ctx.fill();
+
+    // shape icon (color-blind aid)
+    ctx.fillStyle = color;
+    ctx.globalAlpha *= 0.95;
+    drawShape(ctx, pos.x, pos.y, Math.min(tw, th) * 0.22, n.lane);
+    ctx.globalAlpha = n.hit && !n.missed ? Math.max(0, 1 - (-delta) * 6) : appear;
+
+    // hold drain fill
+    if (n.holding && n.length > 0) {
+      const frac = Math.max(0, Math.min(1, 1 - (n.holdT || 0) / n.length));
+      ctx.globalAlpha = appear;
+      ctx.fillStyle = hexA(color, 0.45);
+      const fh = th * frac;
+      roundRect(ctx, pos.x - tw / 2 + 3, pos.y + th / 2 - fh, tw - 6, Math.max(2, fh), Math.min(tw, th) * 0.18);
+      ctx.fill();
+    }
     ctx.restore();
   }
+
+  function drawShape(c, x, y, r, lane) {
+    if (lane === 0) { c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.closePath(); c.fill(); return; }
+    const sides = lane === 1 ? 4 : lane === 2 ? 3 : lane === 3 ? 5 : 6;
+    const rot = lane === 1 ? Math.PI / 4 : -Math.PI / 2;
+    c.beginPath();
+    for (let i = 0; i < sides; i++) {
+      const a = rot + (i / sides) * Math.PI * 2;
+      const px = x + Math.cos(a) * r, py = y + Math.sin(a) * r;
+      if (i === 0) c.moveTo(px, py); else c.lineTo(px, py);
+    }
+    c.closePath();
+    c.fill();
+  }
+}
+
+function hexA(hex, a) {
+  const h = hex.replace('#', '');
+  const r = parseInt(h.substring(0, 2), 16);
+  const g = parseInt(h.substring(2, 4), 16);
+  const b = parseInt(h.substring(4, 6), 16);
+  return `rgba(${r},${g},${b},${a})`;
 }
 
 function roundRect(c, x, y, w, h, r) {
@@ -681,6 +737,29 @@ export function drawIdle(dt = 0.016) {
   drawHighway(g, e, null);
   particles.update(dt);
   particles.draw(ctx);
+}
+
+/* ---------- tile feedback (called from the hit/miss callbacks) ---------- */
+export function laneHitFx(lane, rating) {
+  const g = geom();
+  const laneW = (g.halfAtHit * 2) / 5;
+  const dispLane = leftHanded ? 4 - lane : lane;
+  const x = g.centerX - g.halfAtHit + laneW * (dispLane + 0.5);
+  const y = g.hitLineY;
+  if (rating === 'perfect') {
+    particles.emit(x, y, 16, '#ffd166', 260, 0.5);   // fire sparks
+    particles.emit(x, y, 8, LANE_GLOW[lane], 200, 0.5);
+  } else {
+    particles.emit(x, y, 12, '#bfe9ff', 200, 0.45);   // ice shards
+  }
+}
+
+export function laneMissFx(lane) {
+  const g = geom();
+  const laneW = (g.halfAtHit * 2) / 5;
+  const dispLane = leftHanded ? 4 - lane : lane;
+  const x = g.centerX - g.halfAtHit + laneW * (dispLane + 0.5);
+  particles.emit(x, g.hitLineY, 10, '#ef4444', 180, 0.4);
 }
 
 export function getSize() { return { W, H }; }
