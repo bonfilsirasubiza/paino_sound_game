@@ -114,7 +114,10 @@ export function createCard(opts = {}) {
 
   if (mood) {
     const col = getMoodColor(mood);
-    if (col) card.style.setProperty('--icard-mood', col);
+    if (col) {
+      card.style.setProperty('--icard-mood', col);
+      card.appendChild(h('span', { class: 'icard-mood-stripe' }));
+    }
   }
 
   // ---- press ripple + haptic ----

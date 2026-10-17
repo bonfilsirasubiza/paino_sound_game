@@ -8,7 +8,7 @@
 export const CONFIG = {
   appId: 'ishema-piano-beatz',
   appName: 'ISHEMA Piano Beatz',
-  version: '1.2.0',
+  version: '1.3.0',
 
   // --- Artist partnership -------------------------------------------------
   // PLACEHOLDER: real artists / rights holders write to this address to have
@@ -42,6 +42,13 @@ export const CONFIG = {
     android: '',               // Play Store URL once published
     ios: ''                    // App Store URL once published
   },
+
+  // --- Board scenery ------------------------------------------------------
+  // A soft person silhouette drawn behind the lanes while playing. Bundled
+  // locally (no network) and drawn to a canvas; if it fails to load we fall
+  // back to a procedurally drawn silhouette so the board still looks alive.
+  boardBgImage: 'assets/bg/person.svg',
+  boardBgOpacity: 0.16,
 
   // --- Network ------------------------------------------------------------
   // The game must never call the network at runtime. Kept false and asserted

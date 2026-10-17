@@ -86,6 +86,10 @@ row is verifiable by opening the cited file.
 | WCAG AA contrast for every theme/accent/mood | ✅ | `js/contrast.js`, `tools/check_contrast.mjs` |
 | Player mood from choice + gameplay only | ✅ | `js/emotion.js`, `js/progress.js`, privacy text |
 | Board travel-time spec (2.6/2.2/1.9/1.6 s; speed 1–5) | ✅ | `js/render.js` `travelTimeFor`, `js/main.js` |
+| Compact Home center-card + white/violet card theme | ✅ | `css/ui-steps.css` (`--card-bg`/`--card-fill`), `js/ui.js` `buildMain` |
+| Per-card emotion + entrance/idle animations | ✅ | `js/ui/card.js` `createCard`, `js/ui.js` home grid moods, `css/ui-steps.css` `cardemote` |
+| Board backdrop person silhouette (offline) | ✅ | `assets/bg/person.svg`, `js/config.js` `boardBgImage`, `js/render.js` `drawBoardBackdrop` |
+| Board "slapper" mallet synced to hits | ✅ | `js/render.js` `drawSlapper` + `laneHitFx` |
 | UI-steps screenshots | ✅ | `screenshots/ui-steps/`, `tools/screenshots_ui_steps.mjs` |
 
 ## Known deviations / gaps

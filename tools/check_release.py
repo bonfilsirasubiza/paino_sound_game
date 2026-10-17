@@ -13,7 +13,7 @@ import sys
 import tempfile
 
 AUDIO_EXTS = ('.mp3', '.wav', '.ogg', '.m4a', '.flac', '.aac', '.opus')
-IMAGE_EXTS = ('.jpg', '.jpeg', '.png', '.webp')
+IMAGE_EXTS = ('.jpg', '.jpeg', '.png', '.webp', '.svg')
 SKIP_DIRS = {'.git', 'node_modules', '.vscode', '__pycache__', 'screenshots'}
 
 ALLOWED_LICENSES = {

@@ -16,6 +16,8 @@ fully offline.
 - **Store art** (`store/*.png`): generated.
 - **Song covers**: generated gradients (see `coverFor`/`coverGrad` in
   `js/ui.js`), no external images.
+- **Board backdrop** (`assets/bg/person.svg`): an original pianist silhouette
+  drawn for this project, drawn faintly behind the lanes while playing.
 - **Mascot ("Ingoma" drum)**: pure CSS/DOM (`js/mascot.js`).
 
 ## Fonts

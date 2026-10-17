@@ -218,7 +218,25 @@ practice, editor, analyze, goal line).
 
 **Board (STEP 3, in progress)** — travel-time spec (Byoroshye 2.6 s, Hagati 2.2 s, Bikomeye 1.9 s,
 Inzobere 1.6 s; Speed 1–5 default **2**, 1.3× either way; tempo surge clamped to ≤15%). Implemented in
-`render.spawnAheadTime`/`travelTimeFor`. HUD, photo/gradient background and pause speed control remain.
+`render.spawnAheadTime`/`travelTimeFor`. HUD and pause speed control remain.
+
+**Card theme, emotion & board scenery (v1.3.0)** — from the follow-up Home/board brief:
+
+- **Home center-card compacted** (`css/ui-steps.css`): `.center-card` no longer stretches (`flex: 0 1 auto`);
+  smaller cover/gaps; `.home-grid` absorbs the slack (`flex: 1 1 auto; align-content: start`). Home still
+  **no-scroll** at all 5 viewports.
+- **White + violet card theme** for every card (`.icard`, `.scard`, `.featured-card`, center card) via
+  `--card-bg`/`--card-fill`/`--card-brd` tokens per Ijoro/Umucyo mode.
+- **Per-card emotion + animation**: Home icon cards and Isomero song cards carry `data-mood` → a mood-tinted
+  border, a breathing `cardemote` glow, an animated mood dot, plus the existing staggered `cardin` entrance.
+  Disabled under reduce-motion / `prefers-reduced-motion`.
+- **Board backdrop** (`assets/bg/person.svg`, original art): a faint pianist silhouette drawn behind the
+  lanes with a violet wash. Configurable via `CONFIG.boardBgImage`/`boardBgOpacity`; falls back to a
+  procedural silhouette if the image is unavailable. Fully offline (SVG is precached).
+- **"Slapper" mallet** (`js/render.js` `drawSlapper`): bobs with the song clock and snaps down to the struck
+  lane on every hit (triggered from `laneHitFx`), with an expanding impact ring. Lane-coloured, reduce-motion aware.
+- Asset licensing: `assets/bg/person.svg` added to `songs/credits.json`; `tools/check_release.py` now also
+  scans `.svg` (8 media files, still pass).
 
 **Verification (all green):**
 
@@ -232,7 +250,7 @@ Inzobere 1.6 s; Speed 1–5 default **2**, 1.3× either way; tempo surge clamped
 | `tools/check_i18n.mjs` | parity ok, 0 missing |
 | `tools/check_contrast.mjs` | 50 pairs pass (WCAG AA) |
 | `tools/check_home_noscroll.mjs` | 5/5 sizes, 0 px overflow |
-| `tools/check_release.py` (+`--selftest`) | pass |
+| `tools/check_release.py` (+`--selftest`) | pass (8 media files) |
 | `tools/perf_check.mjs` | ~12 FPS @4×/360×800 headless (software renderer; environment-limited) |
 
 **Screenshots:** `screenshots/ui-steps/` (14) — Home Ijoro/Umucyo × rw/en, Home at 1280×720,

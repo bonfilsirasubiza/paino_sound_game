@@ -358,12 +358,12 @@ function buildMain() {
   // ---- feature grid (2 x 3) ----
   const grid = el('div', { class: 'home-grid' });
   const lib = library.getLibrary();
-  grid.appendChild(createCard({ variant: 'home', icon: 'library', title: i18n.t('library'), subtitle: i18n.t('starsCollected', { n: 0 }), badge: String(lib.length), index: 0, onClick: () => goLibrary() }));
-  grid.appendChild(createCard({ variant: 'home', icon: 'shop', title: i18n.t('shop'), subtitle: i18n.t('dailyReward'), index: 1, onClick: () => goShop() }));
-  grid.appendChild(createCard({ variant: 'home', icon: 'trophy', title: i18n.t('leaderboard'), subtitle: li.rank, index: 2, onClick: () => goLeaderboard() }));
-  grid.appendChild(createCard({ variant: 'home', icon: 'reward', title: i18n.t('dailyReward'), subtitle: i18n.t('dailyChallenge'), badge: streak ? String(streak) : '', index: 3, onClick: () => showToast(i18n.t('dailyReward')) }));
-  grid.appendChild(createCard({ variant: 'home', icon: 'achieve', title: i18n.t('achievements'), ring: { value: li.pct }, index: 4, onClick: () => showToast(li.rank + ' \u00b7 ' + li.into + '/' + li.need + ' XP') }));
-  grid.appendChild(createCard({ variant: 'home', icon: 'gear', title: i18n.t('settings'), subtitle: li.rank, index: 5, onClick: () => { buildSettings(); showScreen('menu-settings'); } }));
+  grid.appendChild(createCard({ variant: 'home', icon: 'library', title: i18n.t('library'), subtitle: i18n.t('starsCollected', { n: 0 }), badge: String(lib.length), mood: 'ituje', index: 0, onClick: () => goLibrary() }));
+  grid.appendChild(createCard({ variant: 'home', icon: 'shop', title: i18n.t('shop'), subtitle: i18n.t('dailyReward'), mood: 'nezerewe', index: 1, onClick: () => goShop() }));
+  grid.appendChild(createCard({ variant: 'home', icon: 'trophy', title: i18n.t('leaderboard'), subtitle: li.rank, mood: 'nitonze', index: 2, onClick: () => goLeaderboard() }));
+  grid.appendChild(createCard({ variant: 'home', icon: 'reward', title: i18n.t('dailyReward'), subtitle: i18n.t('dailyChallenge'), badge: streak ? String(streak) : '', mood: 'imbaraga', index: 3, onClick: () => showToast(i18n.t('dailyReward')) }));
+  grid.appendChild(createCard({ variant: 'home', icon: 'achieve', title: i18n.t('achievements'), ring: { value: li.pct }, mood: 'nezerewe', index: 4, onClick: () => showToast(li.rank + ' \u00b7 ' + li.into + '/' + li.need + ' XP') }));
+  grid.appendChild(createCard({ variant: 'home', icon: 'gear', title: i18n.t('settings'), subtitle: li.rank, mood: 'ituje', index: 5, onClick: () => { buildSettings(); showScreen('menu-settings'); } }));
   home.appendChild(grid);
 
   // ---- footer ----
@@ -611,6 +611,11 @@ function renderSongGrid() {
     meta.appendChild(el('span', { class: 'bpm-chip', text: (song.bpm ? Math.round(song.bpm) : '--') + ' BPM' }));
     const eb = el('span', { class: 'energy-bar' });
     const e = energyLevel(song.bpm);
+    // emotion by song energy: calm / focused / energetic
+    const songMood = e >= 3 ? 'imbaraga' : (e <= 1 ? 'ituje' : 'nitonze');
+    card.dataset.mood = songMood;
+    const moodCol = getMoodColor(songMood);
+    if (moodCol) card.style.setProperty('--icard-mood', moodCol);
     for (let k = 0; k < 3; k++) eb.appendChild(el('i', { class: k < e ? 'on' : '' }));
     meta.appendChild(eb);
     const dd = el('span', { class: 'diff-dots' });

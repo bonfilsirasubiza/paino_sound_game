@@ -58,7 +58,9 @@ Tick an item only after it is tested. `AUDIT.md` holds the evidence-based baseli
 - [x] Player mood from own choice + gameplay only (no camera/mic/sensors); stated in Settings + privacy
 - [x] WCAG AA contrast checker (`tools/check_contrast.mjs`) — 50 pairs pass
 - [x] UI-steps screenshots (14) in `screenshots/ui-steps/` (Ijoro+Umucyo, every mood, rw/en)
-- [ ] Board photo backgrounds (falls back to gradient; no licensed images bundled)
+- [x] Home center-card compacted; all cards restyled to a white+violet theme with per-card emotion + entrance/idle animations
+- [x] Board backdrop: original **offline** person silhouette (`assets/bg/person.svg`, `CONFIG.boardBgImage`) + a beat-synced "slapper" mallet (`js/render.js`)
+- [ ] Licensed board *photo* backgrounds (intentionally none bundled; silhouette is original)
 
 ## Phase 3B — Motion / emotion / interaction
 - [x] `js/motion.js`, `js/emotion.js`, `js/mascot.js` (flat `js/` to match repo)
@@ -67,7 +69,7 @@ Tick an item only after it is tested. `AUDIT.md` holds the evidence-based baseli
 - [~] Haptics (Perfect) done; interactive home mascot done; ripples/carousel remain
 
 ## Phase 4 — Images
-- [~] Generated gradient covers exist (`coverFor`/`coverGrad`); `CREDITS.md` done; full imigongo motif set + dedicated Credits screen remain
+- [~] Generated gradient covers exist (`coverFor`/`coverGrad`); original board silhouette (`assets/bg/person.svg`); `CREDITS.md` done; full imigongo motif set + dedicated Credits screen remain
 
 ## Phase 5 — Business stubs & store
 - [x] PurchaseProvider + AdProvider + AuthProvider stubs; coin packs; VIP; rewarded-ad mock (all offline)

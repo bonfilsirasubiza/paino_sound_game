@@ -1,7 +1,7 @@
 // ISHEMA Piano Beatz service worker — offline-first, cache-first for app shell.
 // Bump CACHE_VERSION on every release so `sw.js` changes, which triggers the
 // in-app "new version available" toast (see js/ui.js showUpdateToast).
-const CACHE_VERSION = 'ishema-v1.2.0';
+const CACHE_VERSION = 'ishema-v1.3.0';
 const RUNTIME_CACHE = CACHE_VERSION + '-runtime';
 
 const PRECACHE = [
@@ -15,6 +15,7 @@ const PRECACHE = [
   './assets/fonts/inter-latin-var.woff2',
   './assets/fonts/atkinson-latin-400.woff2',
   './assets/fonts/atkinson-latin-700.woff2',
+  './assets/bg/person.svg',
   './js/config.js',
   './js/utils.js',
   './js/contrast.js',

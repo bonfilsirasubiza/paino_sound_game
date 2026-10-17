@@ -1,5 +1,6 @@
 import * as particles from './particles.js';
 import * as input from './input.js';
+import { CONFIG } from './config.js';
 
 const LANE_COLORS = ['#22c55e', '#ef4444', '#f59e0b', '#3b82f6', '#a855f7'];
 const LANE_GLOW = ['#4ade80', '#f87171', '#fbbf24', '#60a5fa', '#c084fc'];
@@ -13,6 +14,28 @@ let leftHanded = false;
 let laneCount = 4; // 'tiles' = 4 lanes (default), 'guitar' = 5
 let beams = [];
 
+// Background scenery (a person silhouette) drawn behind the lanes. Bundled
+// locally; if it fails to load we draw a procedural silhouette instead.
+let boardImg = null;
+let boardImgTried = false;
+
+// A "slapper" mallet that bobs with the music and slams down on each hit.
+const slapper = { x: 0, targetX: 0, slam: 0, lane: 0, ready: false, t: 0 };
+
+function ensureBoardImg() {
+  if (boardImgTried) return;
+  boardImgTried = true;
+  const src = CONFIG && CONFIG.boardBgImage;
+  if (!src || typeof Image === 'undefined') return;
+  try {
+    const img = new Image();
+    img.onload = () => { boardImg = img; };
+    img.onerror = () => { boardImg = null; };
+    img.src = src;
+  } catch (e) { boardImg = null; }
+}
+
+
 export function init(c) {
   canvas = c;
   ctx = canvas.getContext('2d', { alpha: true });
@@ -20,6 +43,7 @@ export function init(c) {
   window.addEventListener('resize', resize);
   window.addEventListener('orientationchange', () => setTimeout(resize, 200));
   initBeams();
+  ensureBoardImg();
 }
 
 export function getCanvas() { return canvas; }
@@ -131,6 +155,7 @@ export function draw(gameState, dt = 0.016) {
 
   const reduce = s && s.settings ? s.settings.reduceEffects : false;
 
+  drawBoardBackdrop(g);
   if (!reduce) drawBeams(dt, e);
   drawHighway(g, e, s);
   drawLaneHighlights(g, s);
@@ -143,12 +168,125 @@ export function draw(gameState, dt = 0.016) {
   } else {
     particles.draw(ctx);
   }
+  drawSlapper(g, s, dt, reduce);
 
   if (s && (s.phase === 'playing' || s.phase === 'countdown' || s.phase === 'paused')) {
     drawHUD(g, s, e);
     if (s.phase === 'countdown') drawCountdown(g, s);
     if (s.phase === 'paused') drawPausedOverlay(g, s);
   }
+}
+
+// ---------------------------------------------------------------------------
+// Board backdrop: a soft person silhouette behind the lanes, tinted with a
+// violet wash to match the card theme. Uses the bundled image when available
+// and a procedural silhouette otherwise (fully offline).
+// ---------------------------------------------------------------------------
+function drawBoardBackdrop(g) {
+  const op = (CONFIG && CONFIG.boardBgOpacity) || 0.16;
+  const cx = g.centerX;
+  const bottom = H;
+
+  ctx.save();
+  // violet glow wash to tie the board to the card theme
+  const glowR = Math.min(W, H) * 0.7;
+  const glow = ctx.createRadialGradient(cx, H * 0.72, 0, cx, H * 0.72, glowR);
+  glow.addColorStop(0, 'rgba(138,123,242,0.18)');
+  glow.addColorStop(1, 'rgba(138,123,242,0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, W, H);
+
+  const drawFallback = () => {
+    const s = Math.min(W, H) / 600;
+    ctx.globalAlpha = op * 0.9;
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(cx, H * 0.44, 34 * s, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(cx - 90 * s, bottom);
+    ctx.quadraticCurveTo(cx - 120 * s, H * 0.62, cx - 56 * s, H * 0.54);
+    ctx.lineTo(cx + 56 * s, H * 0.54);
+    ctx.quadraticCurveTo(cx + 120 * s, H * 0.62, cx + 90 * s, bottom);
+    ctx.closePath();
+    ctx.fill();
+  };
+
+  if (boardImg && boardImg.width) {
+    const iw = boardImg.width, ih = boardImg.height;
+    const h = Math.min(H * 0.86, H);
+    const w = h * (iw / ih);
+    ctx.globalAlpha = op;
+    ctx.drawImage(boardImg, cx - w / 2, bottom - h + H * 0.02, w, h);
+  } else {
+    drawFallback();
+  }
+  ctx.restore();
+}
+
+// ---------------------------------------------------------------------------
+// The "slapper": a mallet that bobs with the music and snaps down to the hit
+// line each time a note is struck. Purely visual; reduces to a gentle bob when
+// effects are reduced.
+// ---------------------------------------------------------------------------
+function drawSlapper(g, s, dt, reduce) {
+  const { hitLineY, centerX } = g;
+  const centerLaneX = centerX;
+  if (!slapper.ready) { slapper.x = centerLaneX; slapper.targetX = centerLaneX; slapper.ready = true; }
+
+  // time base: prefer the song clock, fall back to wall clock for the idle screen
+  const time = (s && typeof s.time === 'number') ? s.time : (performance.now() / 1000);
+
+  // ease the mallet toward the lane it last struck
+  const k = Math.min(1, dt * 12);
+  slapper.x += (slapper.targetX - slapper.x) * k;
+  // decay the slam impulse
+  slapper.slam = Math.max(0, slapper.slam - dt / 0.28);
+
+  const restY = hitLineY - 74;
+  const bobAmp = reduce ? 3 : 9;
+  const bob = Math.sin(time * 5.2) * bobAmp;
+  const y = restY + bob + slapper.slam * 70;
+
+  const lane = Math.max(0, Math.min(laneCount - 1, slapper.lane));
+  const col = LANE_COLORS[lane] || '#8a7bf2';
+  const glow = LANE_GLOW[lane] || '#c084fc';
+
+  ctx.save();
+  // shaft
+  ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+  ctx.lineWidth = Math.max(4, W * 0.012);
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(slapper.x, y - 46);
+  ctx.lineTo(slapper.x, y - 8);
+  ctx.stroke();
+  // head
+  const headR = Math.max(10, W * 0.028);
+  ctx.beginPath();
+  ctx.fillStyle = col;
+  ctx.shadowColor = glow;
+  ctx.shadowBlur = reduce ? 0 : 16;
+  ctx.arc(slapper.x, y, headR, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.shadowBlur = 0;
+  ctx.beginPath();
+  ctx.fillStyle = 'rgba(255,255,255,0.9)';
+  ctx.arc(slapper.x - headR * 0.3, y - headR * 0.3, headR * 0.34, 0, Math.PI * 2);
+  ctx.fill();
+
+  // impact ring at the hit line when slamming
+  if (slapper.slam > 0.35 && !reduce) {
+    const ip = (slapper.slam - 0.35) / 0.65;
+    ctx.globalAlpha = Math.max(0, 1 - (1 - ip));
+    ctx.strokeStyle = glow;
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(slapper.x, hitLineY, 14 + (1 - ip) * 40, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
+  ctx.restore();
 }
 
 function drawBeams(dt, e) {
@@ -749,8 +887,10 @@ export function drawIdle(dt = 0.016) {
   grad.addColorStop(1, STAGE_B[e]);
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, W, H);
+  drawBoardBackdrop(g);
   drawBeams(dt, e);
   drawHighway(g, e, null);
+  drawSlapper(g, null, dt, false);
   particles.update(dt);
   particles.draw(ctx);
 }
@@ -762,6 +902,11 @@ export function laneHitFx(lane, rating) {
   const dispLane = leftHanded ? laneCount - 1 - lane : lane;
   const x = g.centerX - g.halfAtHit + laneW * (dispLane + 0.5);
   const y = g.hitLineY;
+  // swing the slapper to this lane and slam it down
+  slapper.lane = lane;
+  slapper.targetX = x;
+  slapper.slam = 1;
+  slapper.ready = true;
   if (rating === 'perfect') {
     particles.emit(x, y, 16, '#ffd166', 260, 0.5);   // fire sparks
     particles.emit(x, y, 8, LANE_GLOW[lane], 200, 0.5);
