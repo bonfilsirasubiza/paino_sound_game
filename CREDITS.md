@@ -18,6 +18,14 @@ fully offline.
   `js/ui.js`), no external images.
 - **Mascot ("Ingoma" drum)**: pure CSS/DOM (`js/mascot.js`).
 
+## Fonts
+- **Outfit**, **Inter** (`@fontsource-variable`, variable woff2) and
+  **Atkinson Hyperlegible** (`@fontsource/atkinson-hyperlegible`, 400/700):
+  vendored under `assets/fonts/`. All licensed under the **SIL Open Font
+  License 1.1 (OFL)** — free to bundle; see each package's `LICENSE`.
+- Add new faces by vendoring the woff2 + adding an `@font-face` in
+  `css/fonts.css` and a precache entry in `sw.js`.
+
 ## Enforcement
 `tools/check_release.py` scans the repo for audio/image files and fails the
 build unless each is listed in [`songs/credits.json`](songs/credits.json) with

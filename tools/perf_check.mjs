@@ -24,7 +24,9 @@ const chrome = spawn(chromePath, [
   '--headless=new', '--remote-debugging-port=' + port, '--user-data-dir=' + userDir,
   '--no-first-run', '--no-default-browser-check', '--disable-gpu', '--no-sandbox',
   '--remote-allow-origins=*', '--mute-audio', '--autoplay-policy=no-user-gesture-required',
-  '--disable-background-timer-throttling', '--window-size=1280,800', 'about:blank'
+  '--disable-background-timer-throttling', '--disable-backgrounding-occluded-windows',
+  '--disable-renderer-backgrounding', '--disable-features=CalculateNativeWinOcclusion',
+  '--window-size=360,800', 'about:blank'
 ], { stdio: 'ignore' });
 
 let ws = null, msgId = 0; const pending = new Map();
@@ -40,6 +42,7 @@ async function main() {
   ws.onmessage = (ev) => { const m = JSON.parse(ev.data); if (m.id && pending.has(m.id)) { const p = pending.get(m.id); pending.delete(m.id); m.error ? p.reject(new Error(JSON.stringify(m.error))) : p.resolve(m.result); } };
   await send('Page.enable');
   await send('Runtime.enable');
+  await send('Emulation.setDeviceMetricsOverride', { width: 360, height: 800, deviceScaleFactor: 1, mobile: true });
   await send('Emulation.setCPUThrottlingRate', { rate: 4 });
   await send('Page.navigate', { url: base + '?autoplay=1&song=0&diff=expert&theme=neon' });
   const deadline = Date.now() + 15000;

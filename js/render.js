@@ -72,10 +72,24 @@ function geom() {
   return { hitLineY, horizonY: 0, halfAtHit, halfAtHorizon: halfAtHit, centerX: W / 2 };
 }
 
-function spawnAheadTime(noteSpeed, diffSpeedMul) {
-  // Noticeably slower tiles: longer approach time from the top to the hit line.
-  const base = 4.0 - (noteSpeed - 1) * 0.25;
-  return Math.max(0.8, base) / (diffSpeedMul || 1);
+export const TRAVEL_BASE = { easy: 2.6, normal: 2.2, hard: 1.9, expert: 1.6 };
+
+// Seconds a tile takes to travel from the top of the board to the hit line.
+// Speed 1..5 (default 2) scales travel 1.3x slower .. 1.3x faster.
+export function travelTimeFor(diff, noteSpeed) {
+  const base = TRAVEL_BASE[diff] || TRAVEL_BASE.normal;
+  const f = Math.pow(1.3, (3 - (noteSpeed || 2)) / 2);
+  return base * f;
+}
+
+function spawnAheadTime(s) {
+  const diff = (s && s.difficulty) || 'normal';
+  const speed = s && s.settings ? (s.settings.noteSpeed || 2) : 2;
+  let t = travelTimeFor(diff, speed);
+  // Optional tempo surge shortens travel by at most 15% (eased).
+  const surge = (s && s.tempoSurge) || 1;
+  t = Math.max(t * 0.85, t * surge);
+  return t;
 }
 
 // Returns the normalised travel position 0..1 (0 = spawn at top, 1 = hit line).
@@ -278,9 +292,7 @@ function noteScreenPos(g, lane, p) {
 }
 
 function drawSustainsAndNotes(g, s) {
-  const speed = s.settings ? (s.settings.noteSpeed || 5) : 5;
-  const diffMul = s.diffSettings ? s.diffSettings.speedMul : 1;
-  const spawnAhead = spawnAheadTime(speed, diffMul);
+  const spawnAhead = spawnAheadTime(s);
   const t = s.songTime;
   const off = s.timeOffset || 0;
   const laneW = (g.halfAtHit * 2) / laneCount;

@@ -11,15 +11,21 @@ import { purchase } from './purchase.js';
 import { ads } from './ads.js';
 import { CONFIG, COIN_PACKS, PAYMENT_METHODS } from './config.js';
 import { createMascot } from './mascot.js';
-import { setMood, getMood, moodFromResults } from './emotion.js';
-import { pop, countUp } from './motion.js';
+import { setMood, getMood, moodFromResults, PLAYER_MOODS, MOOD_META, getMoodColor, moodLabelKey, mascotMoodFor, recommendProfile } from './emotion.js';
+import { pop, countUp, setReducedMotion } from './motion.js';
+import { createCard, openQuickActions, ICONS } from './ui/card.js';
+import * as appearance from './appearance.js';
+import { ACCENTS, TEXT_SIZES, MODE_BG } from './appearance.js';
+import { ensureContrast } from './contrast.js';
+import { travelTimeFor } from './render.js';
 
 let settings = null;
 let callbacks = {};
 let root = null;
 let dom = {};
-let filter = { tab: 'all', genre: 'all', query: '' };
+let filter = { tab: 'all', genre: 'all', query: '', sort: 'default' };
 let selectedSong = null;
+let homeIndex = 0;
 let currentPlaylist = null;
 let toastTimer = null;
 
@@ -122,194 +128,524 @@ export function showLoading(on) {
   dom.loading.classList.toggle('active', !!on);
 }
 
-/* ============ MAIN MENU ============ */
-function buildMain() {
-  clear(dom.main);
-  const panel = el('div', { class: 'panel', style: { maxWidth: '460px', textAlign: 'center' } });
-  const titleRow = el('div', { class: 'main-title-row' });
-  titleRow.appendChild(el('div', { class: 'game-title', text: i18n.t('gameTitle') }));
-  const coinPill = el('button', { class: 'coin-pill', title: i18n.t('shop'), onClick: () => { buildShop(); showScreen('menu-shop'); } });
-  coinPill.appendChild(el('span', { class: 'coin-ico', text: '\u25C9' }));
-  coinPill.appendChild(el('span', { text: String(progress.getCoins()) }));
-  titleRow.appendChild(coinPill);
-  panel.appendChild(titleRow);
-  panel.appendChild(el('div', { class: 'game-sub', text: i18n.t('gameSubtitle') }));
-
-  // mascot greets the player on the home screen
-  const mascot = createMascot({ size: 84 });
-  mascot.setMood('idle');
-  panel.appendChild(mascot.el);
-  setTimeout(() => mascot.say(i18n.t('mascotHi')), 350);
-
-  // game mode (docs/02): Ubuzima lives vs Classic
-  const modeRow = el('div', { class: 'mode-toggle' });
-  [['lives', i18n.t('modeLives')], ['classic', i18n.t('modeClassic')]].forEach(([id, label]) => {
-    modeRow.appendChild(el('button', {
-      class: 'btn small' + (settings.gameMode === id ? ' active' : ''), text: label,
-      onClick: () => { settings.gameMode = id; save(); buildMain(); }
-    }));
+/* ============ MAIN MENU (HOME) ============ */
+function levelRing(pct) {
+  const r = 11, c = 2 * Math.PI * r;
+  return el('span', {
+    class: 'lvl-ring',
+    html: `<svg viewBox="0 0 26 26"><circle cx="13" cy="13" r="${r}" class="rbg"/>` +
+      `<circle cx="13" cy="13" r="${r}" class="rfg" stroke-dasharray="${c.toFixed(1)}" stroke-dashoffset="${(c * (1 - (pct || 0) / 100)).toFixed(1)}"/></svg>`
   });
-  panel.appendChild(modeRow);
-  panel.appendChild(el('div', { class: 'mode-hint', text: settings.gameMode === 'classic' ? i18n.t('modeClassicHint') : i18n.t('modeLivesHint') }));
-
-  // lane layout: Tiles (4 lanes, default) vs Guitar (5 lanes)
-  const laneRow = el('div', { class: 'mode-toggle', style: { marginTop: '0.4rem' } });
-  [['tiles', i18n.t('modeTiles')], ['guitar', i18n.t('modeGuitar')]].forEach(([id, label]) => {
-    laneRow.appendChild(el('button', {
-      class: 'btn small' + ((settings.laneMode || 'tiles') === id ? ' active' : ''), text: label,
-      onClick: () => { settings.laneMode = id; save(); buildMain(); }
-    }));
-  });
-  panel.appendChild(laneRow);
-  panel.appendChild(el('div', { class: 'mode-hint', text: i18n.t('laneModeHint') }));
-
-  const list = el('div', { class: 'menu-list', style: { margin: '0 auto' } });
-  const mk = (label, fn) => el('button', { class: 'btn', onClick: fn, text: label });
-  list.appendChild(mk(i18n.t('play'), () => { filter.tab = 'all'; showScreen('menu-library'); refreshLibrary(); }));
-  list.appendChild(mk(i18n.t('rwandanMusic'), () => { filter.tab = 'rwandan'; showScreen('menu-library'); refreshLibrary(); }));
-  list.appendChild(mk(i18n.t('shop'), () => { buildShop(); showScreen('menu-shop'); }));
-  list.appendChild(mk(i18n.t('leaderboard'), () => { buildLeaderboard(); showScreen('menu-leaderboard'); }));
-  list.appendChild(mk(i18n.t('artistPartner'), () => { buildArtist(); showScreen('menu-artist'); }));
-  list.appendChild(mk(i18n.t('roadmap'), () => { buildRoadmap(); showScreen('menu-roadmap'); }));
-  list.appendChild(mk(i18n.t('import'), () => showScreen('menu-import')));
-  list.appendChild(mk(i18n.t('editor'), () => { callbacks.openEditorPicker && callbacks.openEditorPicker(); }));
-  list.appendChild(mk(i18n.t('settings'), () => { buildSettings(); showScreen('menu-settings'); }));
-  list.appendChild(mk(i18n.t('calibration'), () => { buildCalibration(); showScreen('menu-calibration'); }));
-  list.appendChild(mk(i18n.t('howToPlay'), () => showScreen('menu-howtoplay')));
-  panel.appendChild(list);
-  dom.main.appendChild(panel);
 }
 
-/* ============ LIBRARY ============ */
+function setPlayerMood(id) {
+  progress.setMood(id);
+  const col = getMoodColor(id), col2 = getMoodColor(id, true);
+  if (document.body) {
+    document.body.setAttribute('data-mood', id || '');
+    if (col) { document.body.style.setProperty('--mood-color', col); document.body.style.setProperty('--mood-strong', ensureContrast(col, MODE_BG[appearance.resolvedMode()] || MODE_BG.ijoro, 3)); }
+    if (col2) document.body.style.setProperty('--mood-color2', col2);
+  }
+  setMood(mascotMoodFor(id));
+  buildMain();
+}
+
+function openMoodSheet() {
+  const sheet = dom.sheet;
+  if (!sheet) return;
+  const box = el('div', { class: 'sheet-box' });
+  box.appendChild(el('div', { class: 'sheet-handle' }));
+  box.appendChild(el('div', { class: 'sheet-title', text: i18n.t('moodQuestion'), style: { marginBottom: '0.6rem' } }));
+  const row = el('div', { class: 'mood-row' });
+  PLAYER_MOODS.forEach((id) => {
+    const meta = MOOD_META[id];
+    const opt = el('button', {
+      class: 'mood-opt' + (progress.getMood() === id ? ' active' : ''),
+      style: { '--mood': meta.color, '--mood2': meta.color2 },
+      onClick: () => { closeSheet(); setPlayerMood(id); showToast(i18n.t(meta.i18n)); }
+    });
+    opt.appendChild(el('span', { html: moodFaceSVG(id) }));
+    opt.appendChild(el('span', { text: i18n.t(meta.i18n) }));
+    row.appendChild(opt);
+  });
+  box.appendChild(row);
+  box.appendChild(el('div', { style: { fontSize: 'var(--fs-caption)', color: 'var(--ink-dim)', margin: '0.6rem 0' }, text: i18n.t('moodPrivacy') }));
+  if (progress.getMood()) {
+    box.appendChild(el('button', { class: 'btn', text: i18n.t('moodSkip'), onClick: () => { closeSheet(); setPlayerMood(null); } }));
+  }
+  openSheet(box);
+}
+
+// Friendly SVG faces for each mood (original).
+function moodFaceSVG(id) {
+  const stroke = 'var(--mood, currentColor)';
+  const common = `width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="${stroke}" stroke-width="2" stroke-linecap="round"`;
+  const eyes = '<circle cx="9.5" cy="11" r="1.4" fill="' + stroke + '" stroke="none"/><circle cx="16.5" cy="11" r="1.4" fill="' + stroke + '" stroke="none"/>';
+  const mouth = {
+    nezerewe: '<path d="M8 15c1.8 3 8.2 3 10 0"/>',
+    ituje: '<path d="M9 16h8"/>',
+    imbaraga: '<path d="M8 15c1 2.6 9 2.6 10 0"/><path d="M6 6l2 2M20 6l-2 2"/>',
+    nitonze: '<path d="M9.5 16c1 1.4 6 1.4 7 0"/>',
+    mbabaye: '<path d="M8.5 17.5c1.8-2.6 7.2-2.6 9 0"/>'
+  }[id] || '';
+  return `<svg ${common}>${eyes}${mouth}</svg>`;
+}
+
+function openSheet(box) {
+  dom.sheet.innerHTML = '';
+  dom.sheet.appendChild(box);
+  dom.sheet.classList.add('active');
+  if (!dom.sheet.__wired) {
+    dom.sheet.addEventListener('click', (e) => { if (e.target === dom.sheet) closeSheet(); });
+    dom.sheet.__wired = true;
+  }
+}
+
+async function bestFor(song) {
+  const grades = ['expert', 'hard', 'normal', 'easy'];
+  let best = null;
+  for (const d of grades) {
+    const b = await storage.getBestScore(song.id, d);
+    if (b && (!best || b.score > best.score)) best = b;
+  }
+  return best;
+}
+
+function starsText(n) { let s = ''; for (let i = 0; i < 5; i++) s += i < n ? '\u2605' : '\u2606'; return s; }
+
+function homeSong() {
+  const lib = library.getLibrary();
+  const last = progress.getLastSong && progress.getLastSong();
+  let idx = homeIndex % Math.max(1, lib.length);
+  if (!lib.length) return library.demoSongs()[0];
+  return selectedSong || (last && library.getSongById(last)) || lib[idx] || lib[0];
+}
+
+function buildMain() {
+  const pm = progress.getMood();
+  setMood(pm ? mascotMoodFor(pm) : 'idle');
+  if (document.body) {
+    document.body.setAttribute('data-mood', pm || '');
+    if (pm) { const mc = getMoodColor(pm); document.body.style.setProperty('--mood-color', mc); document.body.style.setProperty('--mood-color2', getMoodColor(pm, true)); document.body.style.setProperty('--mood-strong', ensureContrast(mc, MODE_BG[appearance.resolvedMode()] || MODE_BG.ijoro, 3)); }
+  }
+  clear(dom.main);
+  const home = el('div', { class: 'home' });
+
+  // ---- top bar ----
+  const top = el('div', { class: 'home-top' });
+  const li = progress.getLevelInfo();
+  const lvlChip = el('button', { class: 'chip', title: i18n.t('level'), onClick: () => showToast(li.rank + ' \u00b7 ' + li.into + '/' + li.need + ' XP') });
+  lvlChip.appendChild(levelRing(li.pct));
+  lvlChip.appendChild(el('span', { class: 'rank-badge', text: 'L' + li.level }));
+  top.appendChild(lvlChip);
+
+  const coinChip = el('button', { class: 'chip coin-badge', title: i18n.t('shop'), onClick: () => goShop() });
+  coinChip.appendChild(el('span', { text: '\u25C9' }));
+  const coinVal = el('span', { text: '0' });
+  coinChip.appendChild(coinVal);
+  countUp(coinVal, progress.getCoins());
+  top.appendChild(coinChip);
+
+  const ret = progress.getRetention ? (progress.getRetention() || {}) : {};
+  const streak = ret.streak || ret.currentStreak || 0;
+  top.appendChild(el('button', { class: 'chip flame-chip', title: i18n.t('dailyReward'), text: '\uD83D\uDD25 ' + streak, onClick: () => showToast(i18n.t('dailyReward')) }));
+
+  top.appendChild(el('span', { class: 'grow' }));
+
+  const moodChip = el('button', { class: 'chip mood-chip', onClick: () => openMoodSheet() });
+  moodChip.appendChild(el('span', { class: 'mood-dot' }));
+  moodChip.appendChild(el('span', { text: pm ? i18n.t(moodLabelKey(pm)) : i18n.t('moodQuestion') }));
+  top.appendChild(moodChip);
+
+  const mute = el('button', { class: 'chip', title: i18n.t('musicVolume'), text: (settings.musicVolume > 0 ? '\uD83D\uDD0A' : '\uD83D\uDD07'), onClick: (e) => {
+    settings.musicVolume = settings.musicVolume > 0 ? 0 : 0.8;
+    audio.setMusicVolume(settings.musicVolume);
+    e.currentTarget.textContent = settings.musicVolume > 0 ? '\uD83D\uDD0A' : '\uD83D\uDD07';
+    save();
+  } });
+  top.appendChild(mute);
+  home.appendChild(top);
+
+  // ---- wordmark ----
+  const wm = el('div', { class: 'wordmark' });
+  wm.appendChild(el('span', { class: 'wm-main', text: 'ISHEMA' }));
+  wm.appendChild(el('span', { class: 'wm-sub', text: 'PIANO BEATZ' }));
+  home.appendChild(wm);
+
+  // ---- mascot (peeks beside the card) ----
+  const mascot = createMascot({ size: 62 });
+  mascot.setMood(pm ? mascotMoodFor(pm) : 'idle');
+  const mWrap = el('div', { class: 'home-mascot' }, [mascot.el]);
+  home.appendChild(mWrap);
+  setTimeout(() => mascot.say(pm ? i18n.t(moodLabelKey(pm)) : i18n.t('mascotHi')), 400);
+
+  // ---- center card ----
+  const song = homeSong();
+  const cc = el('div', { class: 'center-card' });
+  const ccTop = el('div', { class: 'cc-top' });
+  const cover = coverFor(song);
+  cover.className = 'cc-cover' + (song.cover ? '' : '');
+  ccTop.appendChild(cover);
+  const info = el('div', { class: 'cc-info' });
+  info.appendChild(el('div', { class: 'cc-title', text: song.title }));
+  info.appendChild(el('div', { class: 'cc-artist', text: song.artist + (song.bpm ? '  \u2022  ' + Math.round(song.bpm) + ' BPM' : '') }));
+  const stats = el('div', { class: 'cc-stats' });
+  const starsEl = el('span', { class: 'cc-stars', text: '\u2606\u2606\u2606\u2606\u2606' });
+  stats.appendChild(starsEl);
+  stats.appendChild(el('span', { text: i18n.t('yourBest') + ': 0' }));
+  info.appendChild(stats);
+  const eq = el('div', { class: 'cc-eq' });
+  for (let i = 0; i < 4; i++) eq.appendChild(el('span'));
+  info.appendChild(eq);
+  ccTop.appendChild(info);
+  cc.appendChild(ccTop);
+
+  // cover: tap = preview, swipe = change featured, long-press = quick actions
+  cover.addEventListener('click', async () => {
+    const ok = await library.previewSong(song);
+    if (ok) showToast(i18n.t('preview'));
+  });
+  cover.addEventListener('contextmenu', (e) => e.preventDefault());
+  (function swipe(el2) {
+    let sx = 0, sy = 0, active = false;
+    el2.addEventListener('pointerdown', (e) => { sx = e.clientX; sy = e.clientY; active = true; });
+    el2.addEventListener('pointerup', (e) => {
+      if (!active) return; active = false;
+      const dx = e.clientX - sx, dy = e.clientY - sy;
+      if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) {
+        homeIndex += dx < 0 ? 1 : -1;
+        if (homeIndex < 0) homeIndex = 0;
+        selectedSong = null;
+        library.stopPreview();
+        buildMain();
+      }
+    });
+  })(cc);
+
+  const controls = el('div', { class: 'cc-controls' });
+  const cont = el('button', { class: 'btn small', text: '\u21BB ' + i18n.t('continue'), onClick: () => startSelected(song) });
+  controls.appendChild(cont);
+  const seg = el('div', { class: 'seg' });
+  [['lives', i18n.t('modeLives')], ['classic', i18n.t('modeClassic')]].forEach(([id, label]) => {
+    seg.appendChild(el('button', { class: settings.gameMode === id ? 'active' : '', text: label, onClick: () => { settings.gameMode = id; save(); buildMain(); } }));
+  });
+  controls.appendChild(seg);
+  cc.appendChild(controls);
+
+  const daily = el('div', { class: 'cc-daily' });
+  daily.appendChild(el('span', { text: '\uD83D\uDD25 ' + i18n.t('dailyChallenge') }));
+  const barWrap = el('span', { class: 'bar' });
+  const barFill = el('i');
+  barWrap.appendChild(barFill);
+  daily.appendChild(barWrap);
+  cc.appendChild(daily);
+  const dailyPct = Math.max(5, Math.min(100, Math.round((streak / 7) * 100)));
+  requestAnimationFrame(() => { barFill.style.width = dailyPct + '%'; });
+
+  const tips = ['goalThreeStar', 'practice', 'moodForYou'];
+  cc.appendChild(el('div', { class: 'cc-tip', text: i18n.t('tipPrefix') + ': ' + i18n.t(tips[progress.getLevelInfo().level % tips.length]) }));
+
+  const tangira = el('button', { class: 'tangira-btn', text: '\u25B6 ' + i18n.t('homeTangira'), onClick: () => startSelected(song) });
+  cc.appendChild(tangira);
+  home.appendChild(cc);
+
+  // async: best stars/score for the cover song
+  bestFor(song).then((b) => {
+    if (b) { starsEl.textContent = starsText(b.stars || 0); stats.lastChild.textContent = i18n.t('yourBest') + ': ' + b.score; }
+  });
+  showQuickActionsFor(cover, song);
+
+  // ---- feature grid (2 x 3) ----
+  const grid = el('div', { class: 'home-grid' });
+  const lib = library.getLibrary();
+  grid.appendChild(createCard({ variant: 'home', icon: 'library', title: i18n.t('library'), subtitle: i18n.t('starsCollected', { n: 0 }), badge: String(lib.length), index: 0, onClick: () => goLibrary() }));
+  grid.appendChild(createCard({ variant: 'home', icon: 'shop', title: i18n.t('shop'), subtitle: i18n.t('dailyReward'), index: 1, onClick: () => goShop() }));
+  grid.appendChild(createCard({ variant: 'home', icon: 'trophy', title: i18n.t('leaderboard'), subtitle: li.rank, index: 2, onClick: () => goLeaderboard() }));
+  grid.appendChild(createCard({ variant: 'home', icon: 'reward', title: i18n.t('dailyReward'), subtitle: i18n.t('dailyChallenge'), badge: streak ? String(streak) : '', index: 3, onClick: () => showToast(i18n.t('dailyReward')) }));
+  grid.appendChild(createCard({ variant: 'home', icon: 'achieve', title: i18n.t('achievements'), ring: { value: li.pct }, index: 4, onClick: () => showToast(li.rank + ' \u00b7 ' + li.into + '/' + li.need + ' XP') }));
+  grid.appendChild(createCard({ variant: 'home', icon: 'gear', title: i18n.t('settings'), subtitle: li.rank, index: 5, onClick: () => { buildSettings(); showScreen('menu-settings'); } }));
+  home.appendChild(grid);
+
+  // ---- footer ----
+  const foot = el('div', { class: 'home-foot' });
+  foot.appendChild(el('span', { text: CONFIG.appName + ' v' + CONFIG.version }));
+  const footRight = el('div', { class: 'row' });
+  footRight.appendChild(el('button', { class: 'chip', text: i18n.t('more') + ' \u22EF', onClick: openMoreSheet }));
+  footRight.appendChild(el('button', { class: 'chip', text: i18n.t('credits'), onClick: openCreditsSheet }));
+  foot.appendChild(footRight);
+  home.appendChild(foot);
+
+  dom.main.appendChild(home);
+}
+
+function showQuickActionsFor(anchor, song) {
+  anchor.dataset.cancel = i18n.t('close');
+  let lp = 0;
+  anchor.addEventListener('pointerdown', () => {
+    lp = setTimeout(() => openQuickActions(anchor, [
+      { label: '\u2605 ' + i18n.t('favorite'), onClick: async () => { await library.toggleFavorite(song); showToast(i18n.t('saved')); } },
+      { label: '\u25B6 ' + i18n.t('practice'), onClick: () => startSelected(song) },
+      { label: '\u270E ' + i18n.t('openInEditor'), onClick: () => { if (callbacks.openEditor) callbacks.openEditor(song); } }
+    ]), 480);
+  });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach((ev) => anchor.addEventListener(ev, () => clearTimeout(lp)));
+}
+
+function openMoreSheet() {
+  const box = el('div', { class: 'sheet-box' });
+  box.appendChild(el('div', { class: 'sheet-handle' }));
+  box.appendChild(el('div', { class: 'sheet-title', text: i18n.t('more'), style: { marginBottom: '0.6rem' } }));
+  const grid = el('div', { class: 'more-grid' });
+  const mk = (label, fn) => el('button', { class: 'btn', text: label, onClick: () => { closeSheet(); fn(); } });
+  grid.appendChild(mk(i18n.t('editor'), () => { callbacks.openEditorPicker && callbacks.openEditorPicker(); }));
+  grid.appendChild(mk(i18n.t('import'), () => showScreen('menu-import')));
+  grid.appendChild(mk(i18n.t('roadmap'), () => { buildRoadmap(); showScreen('menu-roadmap'); }));
+  grid.appendChild(mk(i18n.t('howToPlay'), () => showScreen('menu-howtoplay')));
+  grid.appendChild(mk(i18n.t('artistPartner'), () => { buildArtist(); showScreen('menu-artist'); }));
+  grid.appendChild(mk(i18n.t('calibration'), () => { buildCalibration(); showScreen('menu-calibration'); }));
+  grid.appendChild(mk(i18n.t('favorites'), () => { filter.tab = 'favorites'; showScreen('menu-library'); refreshLibrary(); }));
+  grid.appendChild(mk(i18n.t('privacyPolicy'), () => { buildPrivacy(); showScreen('menu-privacy'); }));
+  box.appendChild(grid);
+  openSheet(box);
+}
+
+function openCreditsSheet() {
+  const box = el('div', { class: 'sheet-box' });
+  box.appendChild(el('div', { class: 'sheet-handle' }));
+  box.appendChild(el('div', { class: 'sheet-title', text: i18n.t('credits'), style: { marginBottom: '0.6rem' } }));
+  box.appendChild(el('div', { style: { fontSize: 'var(--fs-small)', color: 'var(--ink-dim)', lineHeight: '1.6' }, text: i18n.t('fontsCredit') }));
+  box.appendChild(el('div', { style: { fontSize: 'var(--fs-small)', color: 'var(--ink-dim)', lineHeight: '1.6', marginTop: '0.4rem' }, text: i18n.t('imagesCredit') }));
+  box.appendChild(el('div', { style: { fontSize: 'var(--fs-small)', color: 'var(--ink-dim)', lineHeight: '1.6', marginTop: '0.4rem' }, text: 'ISHEMA Piano Beatz \u00b7 ' + CONFIG.appName }));
+  openSheet(box);
+}
+
+/* ============ ISOMERO (LIBRARY) ============ */
+const LIB_TABS = [
+  ['all', 'all'],
+  ['featuredArtists', 'tabFeaturedArtists'],
+  ['rwandan', 'tabRwandan'],
+  ['other', 'tabOther'],
+  ['favorites', 'tabFavorites']
+];
+
+function tabSongs(tab) {
+  if (tab === 'featuredArtists') {
+    const lib = library.getLibrary();
+    return lib.filter((s) => !!artists.getArtistCard(s.artist));
+  }
+  return library.filterSongs({ tab, genre: filter.genre, query: filter.query });
+}
+
 function buildLibrary() {
   clear(dom.library);
-  const panel = el('div', { class: 'panel', style: { height: '92vh', display: 'flex', flexDirection: 'column' } });
-  const header = el('div', { class: 'screen-header' });
-  header.appendChild(el('button', { class: 'btn small', text: '\u2190 ' + i18n.t('back'), onClick: () => { library.stopPreview(); showScreen('menu-main'); } }));
-  header.appendChild(el('h2', { text: i18n.t('library') }));
-  header.appendChild(el('div', { class: 'grow' }));
-  panel.appendChild(header);
+  const wrap = el('div', { class: 'isomero' });
 
-  const tabs = el('div', { class: 'tabs' });
-  [['all', 'all'], ['rwandan', 'rwandanMusic'], ['other', 'other'], ['favorites', 'favorites']].forEach(([id, key]) => {
-    const b = el('button', {
-      class: 'btn small' + (filter.tab === id ? ' active' : ''),
-      text: i18n.t(key),
-      onClick: () => { filter.tab = id; buildLibrary(); }
-    });
-    tabs.appendChild(b);
-  });
-  panel.appendChild(tabs);
+  const head = el('div', { class: 'isomero-head' });
+  head.appendChild(el('button', { class: 'btn small', text: '\u2190', title: i18n.t('back'), onClick: () => { library.stopPreview(); showScreen('menu-main'); } }));
+  head.appendChild(el('h2', { text: i18n.t('library') }));
+  head.appendChild(el('span', { class: 'grow' }));
+  const moodName = progress.getMood();
+  head.appendChild(el('button', { class: 'mood-chip', onClick: () => openMoodSheet() }, [
+    el('span', { class: 'mood-dot' }),
+    el('span', { text: moodName ? i18n.t(moodLabelKey(moodName)) : i18n.t('moodQuestion') })
+  ]));
+  wrap.appendChild(head);
 
-  // curated featured picks (songs/featured.json) - quick play
-  const strip = el('div', { class: 'featured-strip' });
-  panel.appendChild(strip);
-  library.getFeatured().then((items) => {
-    if (!items || !items.length) { strip.style.display = 'none'; return; }
-    const songs = library.demoSongs();
-    for (const it of items) {
-      const song = songs.find((s) => s.id === it.id) || library.getLibrary().find((s) => s.id === it.id);
-      if (!song) continue;
-      const chip = el('button', {
-        class: 'featured-chip',
-        title: it.title,
-        onClick: () => { if (callbacks.startGame) callbacks.startGame({ song, difficulty: settings.difficulty || 'normal' }); }
-      });
-      chip.appendChild(el('span', { class: 'fc-dot', style: { background: it.accent || '#888' } }));
-      chip.appendChild(el('span', { class: 'fc-title', text: it.title }));
-      strip.appendChild(chip);
-    }
-  });
-
-  const controls = el('div', { class: 'row', style: { marginBottom: '0.5rem' } });
-  const search = el('input', {
-    type: 'search', placeholder: i18n.t('search'), class: 'grow',
-    value: filter.query,
+  const searchRow = el('div', { class: 'isomero-searchrow' });
+  searchRow.appendChild(el('input', {
+    type: 'search', placeholder: i18n.t('search'), value: filter.query,
     onInput: (e) => { filter.query = e.target.value; renderSongGrid(); }
-  });
-  controls.appendChild(search);
-  const genreSel = el('select', {
-    onChange: (e) => { filter.genre = e.target.value; renderSongGrid(); }
-  });
+  }));
+  const genreSel = el('select', { onChange: (e) => { filter.genre = e.target.value; renderSongGrid(); } });
   genreSel.appendChild(el('option', { value: 'all', text: i18n.t('allGenres') }));
-  library.GENRES.forEach((g) => {
-    const o = el('option', { value: g, text: g });
-    if (filter.genre === g) o.selected = true;
-    genreSel.appendChild(o);
+  library.GENRES.forEach((g) => { const o = el('option', { value: g, text: g }); if (filter.genre === g) o.selected = true; genreSel.appendChild(o); });
+  searchRow.appendChild(genreSel);
+  const sortSel = el('select', { onChange: (e) => { filter.sort = e.target.value; renderSongGrid(); } });
+  [['default', i18n.t('sortBy')], ['title', i18n.t('sortTitle')], ['bpm', i18n.t('sortBpm')], ['new', i18n.t('sortNew')], ['energy', i18n.t('energy')]].forEach(([v, l]) => {
+    const o = el('option', { value: v, text: l }); if (filter.sort === v) o.selected = true; sortSel.appendChild(o);
   });
-  controls.appendChild(genreSel);
-  panel.appendChild(controls);
+  searchRow.appendChild(sortSel);
+  wrap.appendChild(searchRow);
 
-  const actions = el('div', { class: 'row', style: { marginBottom: '0.4rem' } });
-  actions.appendChild(el('button', { class: 'btn small', text: '\uD83C\uDFB2 ' + i18n.t('randomRwanda'), onClick: () => playRandom(true) }));
-  actions.appendChild(el('button', { class: 'btn small', text: '\u25B6 ' + i18n.t('playAll'), onClick: () => playAll() }));
-  actions.appendChild(el('div', { class: 'grow' }));
-  actions.appendChild(el('button', { class: 'btn small', text: i18n.t('import'), onClick: () => showScreen('menu-import') }));
-  panel.appendChild(actions);
+  // tabs with animated underline + counts
+  const tabs = el('div', { class: 'isomero-tabs' });
+  LIB_TABS.forEach(([id, key]) => {
+    const count = tabSongs(id).length;
+    const t = el('button', { class: 'isomero-tab' + (filter.tab === id ? ' active' : ''), onClick: () => { filter.tab = id; buildLibrary(); } });
+    t.appendChild(el('span', { text: i18n.t(key) }));
+    t.appendChild(el('span', { class: 'cnt', text: String(count) }));
+    tabs.appendChild(t);
+  });
+  wrap.appendChild(tabs);
 
-  const scroll = el('div', { class: 'scroll-area', style: { flex: '1', minHeight: '0' } });
-  dom.songGrid = el('div', { class: 'song-grid' });
+  // "Made for your mood" row
+  const featured = el('div', { class: 'featured-row' });
+  featured.appendChild(el('span', { style: { alignSelf: 'center', fontSize: 'var(--fs-caption)', color: 'var(--ink-dim)', writingMode: 'vertical-rl', transform: 'rotate(180deg)' }, text: i18n.t('moodForYou') }));
+  wrap.appendChild(featured);
+  const profile = recommendProfile(progress.getMood());
+  const rec = recommendSongs(profile, 6);
+  rec.forEach((s) => {
+    const c = el('button', { class: 'featured-card', onClick: () => { selectSong(s); } });
+    const cov = el('div', { class: 'fc-cover', style: { background: coverGrad(s.title) }, text: (s.title || '?').charAt(0).toUpperCase() });
+    c.appendChild(cov);
+    const body = el('div', { class: 'fc-body' });
+    body.appendChild(el('div', { class: 'fc-t', text: s.title }));
+    body.appendChild(el('div', { class: 'fc-a', text: s.artist }));
+    c.appendChild(body);
+    featured.appendChild(c);
+  });
+
+  const scroll = el('div', { class: 'isomero-scroll' });
+  dom.songGrid = el('div', { class: 'isomero-grid' });
   scroll.appendChild(dom.songGrid);
-  panel.appendChild(scroll);
+  wrap.appendChild(scroll);
 
-  dom.detailBar = el('div', { class: 'detail-bar', style: { display: 'none' } });
-  panel.appendChild(dom.detailBar);
+  dom.detailBar = el('div', { class: 'isomero-bar' });
+  wrap.appendChild(dom.detailBar);
 
-  dom.library.appendChild(panel);
+  dom.library.appendChild(wrap);
   renderSongGrid();
+  renderDetailBar(selectedSong);
+}
+
+function energyLevel(bpm) {
+  if (!bpm) return 2;
+  if (bpm < 100) return 1;
+  if (bpm < 130) return 2;
+  return 3;
+}
+
+function recommendSongs(profile, n = 6) {
+  const lib = library.getLibrary();
+  const scored = lib.map((s) => {
+    const bpm = s.bpm || 120;
+    let score = 0;
+    if (bpm >= profile.minBpm && bpm <= profile.maxBpm) score += 3;
+    const e = energyLevel(bpm);
+    if (profile.energy === 'low' && e === 1) score += 2;
+    if (profile.energy === 'high' && e === 3) score += 2;
+    if (profile.energy === 'med' && e === 2) score += 2;
+    if (profile.sort === 'soothe' && s.isRwandan) score += 1;
+    if (profile.sort === 'fast' && bpm > 130) score += 1;
+    if (s.favorite) score += 1;
+    return { s, score };
+  });
+  scored.sort((a, b) => b.score - a.score);
+  return scored.slice(0, n).map((x) => x.s);
 }
 
 function coverFor(song) {
-  if (song.cover) {
+  if (song && song.cover) {
     return el('div', { class: 'song-cover' }, [el('img', { src: song.cover, alt: '' })]);
   }
-  const letter = (song.title || '?').trim().charAt(0).toUpperCase();
-  return el('div', { class: 'song-cover', text: letter, style: { background: coverGrad(song.title) } });
+  const letter = ((song && song.title) || '?').trim().charAt(0).toUpperCase();
+  return el('div', { class: 'song-cover', text: letter, style: { background: coverGrad(song && song.title) } });
 }
 
 function coverGrad(seed) {
   let h = 0;
   for (let i = 0; i < (seed || '').length; i++) h = (h * 31 + seed.charCodeAt(i)) % 360;
-  return `linear-gradient(135deg, hsl(${h},55%,25%), hsl(${(h + 60) % 360},60%,15%))`;
+  return `linear-gradient(135deg, hsl(${h},55%,32%), hsl(${(h + 60) % 360},60%,18%))`;
+}
+function coverColor(seed) {
+  let h = 0;
+  for (let i = 0; i < (seed || '').length; i++) h = (h * 31 + seed.charCodeAt(i)) % 360;
+  return `hsl(${h},60%,52%)`;
+}
+
+function genreIcon(g) {
+  return { Afrobeat: '\uD83E\uDD41', Gakondo: '\uD83E\uDE98', 'Hip hop': '\uD83C\uDFA4', Gospel: '\u271D\uFE0F', Traditional: '\uD83E\uDD41', Other: '\uD83C\uDFB5' }[g] || '\uD83C\uDFB5';
+}
+
+function applySort(arr, sort, profile) {
+  const a = arr.slice();
+  if (sort === 'title') a.sort((x, y) => (x.title || '').localeCompare(y.title || ''));
+  else if (sort === 'bpm') a.sort((x, y) => (x.bpm || 0) - (y.bpm || 0));
+  else if (sort === 'energy') a.sort((x, y) => energyLevel(y.bpm) - energyLevel(x.bpm));
+  else if (sort === 'new') a.reverse();
+  else if (profile && profile.energy === 'low') a.sort((x, y) => (x.bpm || 0) - (y.bpm || 0));
+  return a;
 }
 
 function renderSongGrid() {
   if (!dom.songGrid) return;
   clear(dom.songGrid);
-  const songs = library.filterSongs(filter);
+  const profile = recommendProfile(progress.getMood());
+  let songs = tabSongs(filter.tab);
+  songs = applySort(songs, filter.sort, profile);
   if (!songs.length) {
     dom.songGrid.appendChild(el('div', { class: 'notice', text: i18n.t('noSongs'), style: { gridColumn: '1 / -1' } }));
     return;
   }
-  songs.forEach(async (song) => {
-    const card = el('div', { class: 'song-card', tabindex: '0', onClick: () => selectSong(song) });
+  songs.forEach((song, i) => {
+    const unlocked = progress.isSongUnlocked(song);
+    const card = el('button', { type: 'button', class: 'scard', style: { '--i': String(i), '--song': coverColor(song.title) } });
     if (selectedSong && selectedSong.id === song.id) card.classList.add('selected');
-    card.appendChild(coverFor(song));
-    if (song.isRwandan) card.appendChild(el('div', { class: 'badge rw', text: 'RW' }));
-    if (song.favorite) card.appendChild(el('div', { class: 'badge fav', text: '\u2605' }));
-    if (!progress.isSongUnlocked(song)) {
-      card.classList.add('locked');
-      card.appendChild(el('div', { class: 'badge lock', text: '\u25C9 ' + (song.unlockPrice || 0) }));
-    }
-    const meta = el('div', { class: 'song-meta' });
-    meta.appendChild(el('div', { class: 't', text: song.title }));
-    meta.appendChild(el('div', { class: 'a', text: song.artist }));
-    const bpmTxt = song.bpm ? Math.round(song.bpm) + ' BPM' : '';
-    meta.appendChild(el('div', { class: 'b' }, [el('span', { text: bpmTxt }), el('span', { text: song.genre || '' })]));
-    card.appendChild(meta);
-    const grades = ['expert', 'hard', 'normal', 'easy'];
-    (async () => {
-      let bestGrade = null, bestScore = 0;
-      for (const d of grades) {
-        const b = await storage.getBestScore(song.id, d);
-        if (b && b.score > bestScore) { bestScore = b.score; bestGrade = b.grade; }
-      }
-      if (bestGrade) {
-        card.appendChild(el('div', { class: 'badge grade', text: bestGrade + ' ' + bestScore }));
-      }
-    })();
+
+    const cov = el('div', { class: 'scard-cover', style: { background: coverGrad(song.title) } });
+    cov.appendChild(el('div', { class: 'imigongo' }));
+    cov.appendChild(el('div', { class: 'genre-ico', text: genreIcon(song.genre) }));
+    card.appendChild(cov);
+
+    if (song.isRwandan) card.appendChild(el('div', { class: 'rw-ribbon', text: 'RW' }));
+    if (artists.getArtistCard(song.artist)) card.appendChild(el('div', { class: 'utegereje-chip', text: '\u2713 ' + i18n.t('ifiteChip') }));
+
+    const heart = el('button', { class: 'heart-btn' + (song.favorite ? ' on' : ''), text: song.favorite ? '\u2665' : '\u2661', title: i18n.t('favorite'), onClick: async (e) => {
+      e.stopPropagation();
+      await library.toggleFavorite(song);
+      heart.classList.toggle('on', song.favorite);
+      heart.textContent = song.favorite ? '\u2665' : '\u2661';
+      if (song.favorite) { heart.classList.add('on'); pop(heart, 'pop', 400); }
+    } });
+    card.appendChild(heart);
+
+    if (!unlocked) card.appendChild(el('div', { class: 'lock-overlay', text: '\u25C9 ' + (song.unlockPrice || 0) }));
+
+    const inRange = (song.bpm || 0) >= profile.minBpm && (song.bpm || 0) <= profile.maxBpm;
+    if (inRange) card.appendChild(el('div', { class: 'mood-match', text: i18n.t('moodMatch') }));
+
+    const body = el('div', { class: 'scard-body' });
+    body.appendChild(el('div', { class: 'scard-t', text: song.title }));
+    body.appendChild(el('div', { class: 'scard-a', text: song.artist }));
+    const meta = el('div', { class: 'scard-meta' });
+    meta.appendChild(el('span', { class: 'bpm-chip', text: (song.bpm ? Math.round(song.bpm) : '--') + ' BPM' }));
+    const eb = el('span', { class: 'energy-bar' });
+    const e = energyLevel(song.bpm);
+    for (let k = 0; k < 3; k++) eb.appendChild(el('i', { class: k < e ? 'on' : '' }));
+    meta.appendChild(eb);
+    const dd = el('span', { class: 'diff-dots' });
+    ['e', 'h', 'n', 'z'].forEach((c) => dd.appendChild(el('i', { class: c + ' off' })));
+    meta.appendChild(dd);
+    body.appendChild(meta);
+    const slots = el('div', { class: 'star-slots', text: '\u2606\u2606\u2606\u2606\u2606' });
+    body.appendChild(slots);
+    card.appendChild(body);
+
+    card.addEventListener('click', () => { if (!unlocked) { tryUnlockSong(song); return; } selectSong(song); });
+    attachCardQuickActions(card, song);
+
     dom.songGrid.appendChild(card);
+    bestFor(song).then((b) => { if (b) slots.textContent = starsText(b.stars || 0); });
   });
+}
+
+function attachCardQuickActions(card, song) {
+  card.dataset.cancel = i18n.t('close');
+  let lp = 0;
+  card.addEventListener('pointerdown', () => {
+    lp = setTimeout(() => openQuickActions(card, [
+      { label: '\u270E ' + i18n.t('openInEditor'), onClick: () => { if (callbacks.openEditor) callbacks.openEditor(song); } },
+      { label: '\uD83D\uDD0D ' + i18n.t('analyze'), onClick: () => analyzeSong(song) },
+      { label: song.isRwandan ? '\uD83C\uDF0D ' + i18n.t('untagRwanda') : '\uD83C\uDF0D ' + i18n.t('tagRwanda'), onClick: async () => { await library.setRwandan(song, !song.isRwandan); renderSongGrid(); } },
+      { label: '\u21AA ' + i18n.t('share'), onClick: () => shareSong(song) }
+    ]), 500);
+  });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach((ev) => card.addEventListener(ev, () => clearTimeout(lp)));
+}
+
+async function expertUnlocked(song) {
+  const b = await storage.getBestScore(song.id, 'hard');
+  return !!(b && (b.stars || 0) >= 3);
 }
 
 function selectSong(song) {
@@ -317,102 +653,64 @@ function selectSong(song) {
   selectedSong = song;
   renderSongGrid();
   renderDetailBar(song);
+  library.previewSong(song).catch(() => {});
+  setTimeout(() => library.stopPreview(), 10000);
 }
 
 function renderDetailBar(song) {
+  if (!dom.detailBar) return;
   clear(dom.detailBar);
-  dom.detailBar.style.display = 'flex';
-  const info = el('div', { class: 'col', style: { gap: '0.2rem', minWidth: '140px' } });
-  info.appendChild(el('div', { style: { fontWeight: '800' }, text: song.title }));
-  info.appendChild(el('div', { style: { fontSize: '0.8rem', opacity: '0.7' }, text: song.artist + (song.bpm ? '  •  ' + Math.round(song.bpm) + ' BPM' : '') }));
+  if (!song) {
+    dom.detailBar.appendChild(el('div', { class: 'bar-song' }, [
+      el('div', { class: 't', text: i18n.t('selectSongHint') }),
+      el('div', { class: 's', text: i18n.t('moodForYou') + ': ' + i18n.t(moodLabelKey(progress.getMood() || 'nitonze')) })
+    ]));
+    return;
+  }
+  dom.detailBar.style.setProperty('--song', coverColor(song.title));
+  const info = el('div', { class: 'bar-song' });
+  info.appendChild(el('div', { class: 't', text: song.title }));
+  info.appendChild(el('div', { class: 's', text: song.artist + (song.bpm ? '  \u2022  ' + Math.round(song.bpm) + ' BPM' : '') }));
   dom.detailBar.appendChild(info);
 
-  const diffWrap = el('div', { class: 'row' });
   const diffs = ['easy', 'normal', 'hard', 'expert'];
   if (!settings.difficulty) settings.difficulty = 'normal';
-  diffs.forEach((d) => {
-    diffWrap.appendChild(el('button', {
-      class: 'btn small' + (settings.difficulty === d ? ' active' : ''),
-      text: i18n.t(d),
-      onClick: () => { settings.difficulty = d; renderDetailBar(song); }
-    }));
+  const seg = el('div', { class: 'seg' });
+  const expertBtn = el('button', {
+    class: settings.difficulty === 'expert' ? 'active' : '',
+    text: i18n.t('expert') + ' \uD83D\uDD12',
+    onClick: () => { settings.difficulty = 'expert'; save(); renderDetailBar(song); }
   });
-  dom.detailBar.appendChild(diffWrap);
+  diffs.forEach((d) => {
+    if (d === 'expert') { seg.appendChild(expertBtn); return; }
+    seg.appendChild(el('button', { class: settings.difficulty === d ? 'active' : '', text: i18n.t(d), onClick: () => { settings.difficulty = d; save(); renderDetailBar(song); } }));
+  });
+  dom.detailBar.appendChild(seg);
+  expertUnlocked(song).then((ok) => { if (ok) { expertBtn.textContent = i18n.t('expert'); expertBtn.style.color = '#c084fc'; } });
 
   if (progress.isSongUnlocked(song)) {
-    dom.detailBar.appendChild(el('button', {
-      class: 'btn primary', text: '\u25B6 ' + i18n.t('start'),
-      onClick: () => startSelected(song)
-    }));
+    dom.detailBar.appendChild(el('button', { class: 'btn primary start-pulse', text: '\u25B6 ' + i18n.t('start'), onClick: () => startSelected(song) }));
   } else {
-    dom.detailBar.appendChild(el('button', {
-      class: 'btn primary', text: '\u25C9 ' + i18n.t('unlock') + ' (' + (song.unlockPrice || 0) + ')',
-      onClick: () => { tryUnlockSong(song); }
-    }));
+    dom.detailBar.appendChild(el('button', { class: 'btn primary', text: '\u25C9 ' + i18n.t('unlock') + ' (' + (song.unlockPrice || 0) + ')', onClick: () => tryUnlockSong(song) }));
   }
 
-  const previewBtn = el('button', {
+  const pv = el('button', {
     class: 'btn small', text: '\uD83C\uDFA7 ' + i18n.t('preview'),
-    onPointerdown: async () => {
-      const ok = await library.previewSong(song);
-      if (ok) previewBtn.textContent = '\u25A0 ' + i18n.t('preview');
-    },
-    onPointerup: () => { library.stopPreview(); previewBtn.textContent = '\uD83C\uDFA7 ' + i18n.t('preview'); },
-    onPointerleave: () => { library.stopPreview(); previewBtn.textContent = '\uD83C\uDFA7 ' + i18n.t('preview'); }
+    onPointerdown: async () => { const ok = await library.previewSong(song); if (ok) pv.textContent = '\u25A0 ' + i18n.t('preview'); },
+    onPointerup: () => { library.stopPreview(); pv.textContent = '\uD83C\uDFA7 ' + i18n.t('preview'); },
+    onPointerleave: () => { library.stopPreview(); pv.textContent = '\uD83C\uDFA7 ' + i18n.t('preview'); }
   });
-  dom.detailBar.appendChild(previewBtn);
+  dom.detailBar.appendChild(pv);
+  dom.detailBar.appendChild(el('button', { class: 'btn small', text: '\uD83C\uDFB2 ' + i18n.t('practice'), onClick: () => { settings.noFail = true; save(); startSelected(song); } }));
+  dom.detailBar.appendChild(el('button', { class: 'btn small', text: '\u270E ' + i18n.t('openInEditor'), onClick: () => { if (callbacks.openEditor) callbacks.openEditor(song); } }));
+  dom.detailBar.appendChild(el('button', { class: 'btn small', text: '\uD83D\uDD0D ' + i18n.t('analyze'), title: i18n.t('autoChart'), onClick: () => analyzeSong(song) }));
 
-  dom.detailBar.appendChild(el('button', {
-    class: 'btn small', text: (song.favorite ? '\u2605' : '\u2606'),
-    title: i18n.t('favorite'),
-    onClick: async () => { await library.toggleFavorite(song); renderSongGrid(); renderDetailBar(song); }
-  }));
-  dom.detailBar.appendChild(el('button', {
-    class: 'btn small', text: song.isRwandan ? '\uD83C\uDF0D ' + i18n.t('untagRwanda') : '\uD83C\uDF0D ' + i18n.t('tagRwanda'),
-    onClick: async () => { await library.setRwandan(song, !song.isRwandan); renderSongGrid(); renderDetailBar(song); }
-  }));
-  dom.detailBar.appendChild(el('button', {
-    class: 'btn small', text: '\u270E ' + i18n.t('openInEditor'),
-    onClick: () => { if (callbacks.openEditor) callbacks.openEditor(song); }
-  }));
-  dom.detailBar.appendChild(el('button', {
-    class: 'btn small', text: '\uD83D\uDD0D ' + i18n.t('analyze'),
-    onClick: () => analyzeSong(song)
-  }));
-
-  const artistCard = artists.getArtistCard(song.artist);
-  if (artistCard) {
-    dom.detailBar.appendChild(el('button', {
-      class: 'btn small', text: '\uD83C\uDFB5 ' + i18n.t('artistCard'),
-      onClick: () => openArtistSheet(artistCard)
-    }));
-  }
-  dom.detailBar.appendChild(el('button', {
-    class: 'btn small', text: '\u21AA ' + i18n.t('share'),
-    onClick: () => shareSong(song)
-  }));
-
-  if (song.source !== 'demo') {
-    const group = el('div', { style: { display: 'flex', gap: '0.25rem', alignItems: 'center' } });
-    const bpmIn = el('input', { type: 'number', id: 'lib-bpm', style: { width: '72px' }, title: i18n.t('manualBPM') });
-    bpmIn.value = String(Math.round(song.bpm || 120));
-    const offIn = el('input', { type: 'number', id: 'lib-off', style: { width: '84px' }, title: i18n.t('manualOffset') });
-    offIn.value = String(Math.round((song.offset || 0) * 1000));
-    group.appendChild(bpmIn);
-    group.appendChild(offIn);
-    group.appendChild(el('button', {
-      class: 'btn small', text: '\u21BB ' + i18n.t('applyAndRegen'),
-      onClick: async () => {
-        const bpm = parseFloat(bpmIn.value) || song.bpm || 120;
-        const off = (parseFloat(offIn.value) || 0) / 1000;
-        showLoading(true); showToast(i18n.t('analyzing'));
-        await library.setSongTiming(song, bpm, off);
-        showLoading(false); showToast(i18n.t('analyzeDone'));
-        renderSongGrid(); renderDetailBar(song);
-      }
-    }));
-    dom.detailBar.appendChild(group);
-  }
+  const goal = el('div', { class: 'goal-line' });
+  goal.appendChild(el('span', { text: i18n.t('goalThreeStar') }));
+  const best = el('b', { text: '\u2014 ' + i18n.t('yourBest') });
+  goal.appendChild(best);
+  dom.detailBar.appendChild(goal);
+  bestFor(song).then((b) => { if (b) best.textContent = b.grade + '  ' + b.score + '  ' + starsText(b.stars || 0); });
 }
 
 async function analyzeSong(song) {
@@ -628,8 +926,8 @@ function buildSettings() {
 
   const wrap = el('div', { class: 'col' });
 
-  // note speed
-  wrap.appendChild(rangeField(i18n.t('noteSpeed'), settings.noteSpeed, 1, 10, 1, (v) => { settings.noteSpeed = v; save(); }));
+  // tile speed (1..5, default 2). Maps to travel time on the board.
+  wrap.appendChild(rangeField(i18n.t('tileSpeed'), settings.noteSpeed, 1, 5, 1, (v) => { settings.noteSpeed = v; save(); buildSettings(); }));
   wrap.appendChild(rangeField(i18n.t('musicVolume'), settings.musicVolume, 0, 1, 0.05, (v) => { settings.musicVolume = v; audio.setMusicVolume(v); save(); }, true));
   wrap.appendChild(rangeField(i18n.t('effectsVolume'), settings.sfxVolume, 0, 1, 0.05, (v) => { settings.sfxVolume = v; audio.setSfxVolume(v); save(); }, true));
   wrap.appendChild(rangeField(i18n.t('audioOffset'), settings.audioOffset, -300, 300, 5, (v) => { settings.audioOffset = v; save(); }));
@@ -665,6 +963,9 @@ function buildSettings() {
   });
   langRow.appendChild(langBtns);
   wrap.appendChild(langRow);
+
+  // ---- appearance (personal look) ----
+  wrap.appendChild(buildAppearancePanel());
 
   // key remap
   wrap.appendChild(el('div', { style: { marginTop: '0.5rem', fontWeight: '700' }, text: i18n.t('keyRemap') }));
@@ -778,6 +1079,72 @@ function buildSettings() {
 
   panel.appendChild(wrap);
   dom.settings.appendChild(panel);
+}
+
+function boardTravelLabel() {
+  return travelTimeFor(settings.difficulty || 'normal', settings.noteSpeed || 2).toFixed(1);
+}
+
+function applyLook() {
+  appearance.apply(settings.appearance);
+  setReducedMotion(!!(settings.reduceEffects || settings.appearance.reduceMotion));
+  save();
+}
+
+function buildAppearancePanel() {
+  const box = el('div', { class: 'col', style: { marginTop: '0.6rem' } });
+  box.appendChild(el('div', { style: { fontWeight: '700' }, text: i18n.t('appearance') }));
+
+  const modeRow = el('div', { class: 'row between' });
+  modeRow.appendChild(el('span', { text: i18n.t('uiTheme') }));
+  const modeBtns = el('div', { class: 'row' });
+  [['auto', 'modeAuto'], ['ijoro', 'modeIjoro'], ['umucyo', 'modeUmucyo']].forEach(([v, k]) => {
+    modeBtns.appendChild(el('button', {
+      class: 'btn small' + (settings.appearance.mode === v ? ' active' : ''), text: i18n.t(k),
+      onClick: () => { settings.appearance.mode = v; applyLook(); buildSettings(); }
+    }));
+  });
+  modeRow.appendChild(modeBtns);
+  box.appendChild(modeRow);
+
+  const accRow = el('div', { class: 'col' });
+  accRow.appendChild(el('span', { style: { fontSize: 'var(--fs-small)' }, text: i18n.t('accent') }));
+  const sw = el('div', { class: 'swatches' });
+  ACCENTS.forEach((a) => {
+    sw.appendChild(el('button', {
+      class: 'swatch' + (settings.appearance.accent === a.id ? ' active' : ''), style: { background: a.c }, title: a.label,
+      onClick: () => { settings.appearance.accent = a.id; applyLook(); buildSettings(); }
+    }));
+  });
+  accRow.appendChild(sw);
+  box.appendChild(accRow);
+
+  const tsRow = el('div', { class: 'row between' });
+  tsRow.appendChild(el('span', { text: i18n.t('textSize') }));
+  const tsBtns = el('div', { class: 'textsize-row' });
+  [['A-', 90], ['A', 100], ['A+', 120]].forEach(([lab, val]) => {
+    tsBtns.appendChild(el('button', {
+      class: 'btn small' + (settings.appearance.textSize === val ? ' active' : ''), text: lab,
+      onClick: () => { settings.appearance.textSize = val; applyLook(); buildSettings(); }
+    }));
+  });
+  tsRow.appendChild(tsBtns);
+  box.appendChild(tsRow);
+  box.appendChild(el('div', { style: { fontSize: 'var(--fs-caption)', color: 'var(--ink-dim)' }, text: i18n.t('travelTime', { s: boardTravelLabel() }) }));
+
+  box.appendChild(toggleField(i18n.t('colorblindPalette'), settings.appearance.colorblind, (v) => { settings.appearance.colorblind = v; applyLook(); }));
+  box.appendChild(toggleField(i18n.t('highContrast'), settings.appearance.highContrast, (v) => { settings.appearance.highContrast = v; applyLook(); }));
+  box.appendChild(toggleField(i18n.t('reduceEffects'), settings.appearance.reduceMotion, (v) => { settings.appearance.reduceMotion = v; applyLook(); }));
+  box.appendChild(toggleField(i18n.t('dyslexiaFont'), settings.appearance.dyslexic, (v) => { settings.appearance.dyslexic = v; applyLook(); }));
+
+  const moodRow = el('div', { class: 'row', style: { marginTop: '0.3rem' } });
+  moodRow.appendChild(el('button', {
+    class: 'btn small', text: '\uD83D\uDE0A ' + i18n.t('moodChange'),
+    onClick: () => { showScreen('menu-main'); setTimeout(openMoodSheet, 80); }
+  }));
+  box.appendChild(moodRow);
+  box.appendChild(el('div', { style: { fontSize: 'var(--fs-caption)', color: 'var(--ink-dim)', lineHeight: '1.5' }, text: i18n.t('moodPrivacy') }));
+  return box;
 }
 
 function rangeField(label, value, min, max, step, onChange, isFloat) {

@@ -3,6 +3,30 @@
 
 export const MOODS = ['idle', 'happy', 'excited', 'sad', 'thinking'];
 
+// ---------------------------------------------------------------------------
+// Player moods (optional daily check-in). These are chosen by the player only
+// — never read from camera/mic/sensors. Each maps to a palette, a mascot
+// expression and a recommendation profile used by Isomero.
+// ---------------------------------------------------------------------------
+export const PLAYER_MOODS = ['nezerewe', 'ituje', 'imbaraga', 'nitonze', 'mbabaye'];
+
+export const MOOD_META = {
+  nezerewe: { color: '#f2a24a', color2: '#ef6b5a', mascot: 'excited', i18n: 'moodHappy',    recommend: { energy: 'med',  minBpm: 90,  maxBpm: 150, sort: 'happy' } },
+  ituje:    { color: '#2fb6b6', color2: '#6fb7e8', mascot: 'happy',   i18n: 'moodCalm',     recommend: { energy: 'low',  minBpm: 0,   maxBpm: 105, sort: 'calm' } },
+  imbaraga: { color: '#d4469b', color2: '#f2a24a', mascot: 'excited', i18n: 'moodEnergetic',recommend: { energy: 'high', minBpm: 120, maxBpm: 999, sort: 'fast' } },
+  nitonze:  { color: '#5a9cf5', color2: '#dbe6ff', mascot: 'thinking',i18n: 'moodFocused',  recommend: { energy: 'med',  minBpm: 100, maxBpm: 135, sort: 'focus' } },
+  mbabaye:  { color: '#9b8fd6', color2: '#e0a6bd', mascot: 'sad',     i18n: 'moodDown',     recommend: { energy: 'low',  minBpm: 0,   maxBpm: 100, sort: 'soothe' } }
+};
+
+export function getMoodColor(id, second = false) {
+  const m = MOOD_META[id];
+  if (!m) return null;
+  return second ? m.color2 : m.color;
+}
+export function moodLabelKey(id) { return MOOD_META[id] ? MOOD_META[id].i18n : 'moodCalm'; }
+export function mascotMoodFor(id) { return MOOD_META[id] ? MOOD_META[id].mascot : 'idle'; }
+export function recommendProfile(id) { return MOOD_META[id] ? MOOD_META[id].recommend : MOOD_META.nitonze.recommend; }
+
 let mood = 'idle';
 const listeners = new Set();
 

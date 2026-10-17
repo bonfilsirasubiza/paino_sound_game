@@ -22,6 +22,23 @@ later, close, roadmapItems[]`.
 
 Also review the privacy text in `js/ui.js`: `PRIVACY_RW`.
 
+### UI-STEPS round (v1.2.0)
+
+New Home / Isomero / board / appearance keys added this round — confirm tone,
+spelling and naturalness:
+
+`appearance, uiTheme, accent, textSize, colorblindPalette, highContrast,
+reduceEffects, dyslexiaFont, mood, moodChange, moodPrivacy, moodMatch, moodForYou,
+moodSkip, homeTangira, homeContinue, homeDaily, homeTip, homeStreak, level, rank,
+isomero, madeForYou, featuredArtists, tabAll, tabSongs, tabArtists, tabFavorites,
+search, sortBy, genre, ifiteChip, utegerejeChip, selectSongHint, goalThreeStar,
+yourBest, practice, preview, travelTime, fontsCredit, imagesCredit, moreSheet,
+creditsSheet, selectMood, playerMood, mySongs, openInEditor, analyze, autoChart`.
+
+Wording to confirm: **"Nitonze"** (focused), **"Mbabaye"** (down/low), **"Imbaraga"**
+(energetic), **"Ituje"** (calm), **"Nezerewe"** (happy) as mood labels; and
+**"Utegereje" / "Ifite"** for the artist attach-file chips. **[NEEDS REVIEW]**
+
 ### Specific wording questions
 
 - **"ISHEMA Piano Beatz"** as a title — confirm the brand reads well in
@@ -50,7 +67,7 @@ Replace with real, licensed artists before launch. **[NEEDS REVIEW]**
 
 ## 4. Design decisions to confirm
 
-- 5 lanes (not 4) — accepted deviation. Confirm with the plan owner.
+- 4-lane **Tiles** is the default; 5-lane **Guitar** is selectable. Confirm with the plan owner.
 - Rock-meter no longer fails the run — confirm this matches the intended
   Ubuzima/Classic design.
 - Coin prices (RWF) and referral reward (30) are guesses — confirm with the

@@ -75,10 +75,23 @@ row is verifiable by opening the cited file.
 | No external requests at runtime | ✅ | `tools/selftest_net.js` |
 | Data-deletion documented | ✅ | `PRIVACY_POLICY.md` |
 
+## UI STEPS (Home / Isomero / board)
+
+| Requirement | Status | Where |
+| --- | --- | --- |
+| Home / Isomero / board redesign | ✅/🟡 | `js/ui.js` `buildMain`/`buildLibrary`; board in `js/render.js` |
+| No-scroll Home at 5 viewports | ✅ | `css/ui-steps.css`, `tools/check_home_noscroll.mjs` |
+| Global type scale + offline fonts | ✅ | `css/fonts.css`, `assets/fonts/*`, `css/ui-steps.css` |
+| Ijoro/Umucyo + 8 accents + a11y options | ✅ | `js/appearance.js`, `js/ui.js` `buildAppearancePanel` |
+| WCAG AA contrast for every theme/accent/mood | ✅ | `js/contrast.js`, `tools/check_contrast.mjs` |
+| Player mood from choice + gameplay only | ✅ | `js/emotion.js`, `js/progress.js`, privacy text |
+| Board travel-time spec (2.6/2.2/1.9/1.6 s; speed 1–5) | ✅ | `js/render.js` `travelTimeFor`, `js/main.js` |
+| UI-steps screenshots | ✅ | `screenshots/ui-steps/`, `tools/screenshots_ui_steps.mjs` |
+
 ## Known deviations / gaps
 
-1. **4-lane → 5-lane.** The earliest sketch said 4 lanes; the engine is 5-lane.
-   Accepted for better melodic charting. *(Deliberate.)*
+1. **4-lane Tiles is now the default** (`settings.laneMode='tiles'`); 5-lane **Guitar** is a
+   selectable mode. Both fold charts collision-safely and autoplay 60/60. *(Deliberate.)*
 2. **Rock-meter fail removed.** The meter no longer fails the player; modes
    govern failure (see doc 02). *(Deliberate.)*
 3. **Referral is local-only** — abuse-protection needs a backend. *(Roadmap.)*

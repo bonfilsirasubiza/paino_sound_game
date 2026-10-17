@@ -12,12 +12,14 @@ import * as progress from './progress.js';
 import * as motion from './motion.js';
 import { auth } from './auth.js';
 import { CONFIG } from './config.js';
+import * as appearance from './appearance.js';
 
 const DEFAULT_SETTINGS = {
   bindings: ['KeyA', 'KeyS', 'KeyD', 'KeyF', 'KeyG'],
   starKey: 'Space',
   pauseKey: 'Escape',
-  noteSpeed: 5,
+  noteSpeed: 2,
+  appearance: { mode: 'auto', accent: 'teal', colorblind: false, highContrast: false, reduceMotion: false, textSize: 100, dyslexic: false },
   musicVolume: 0.8,
   sfxVolume: 0.7,
   audioOffset: 0,
@@ -46,7 +48,9 @@ let autoplay = false;
 function loadSettings() {
   const saved = storage.loadSettings();
   if (!saved) document.body.classList.add('first-visit');
-  return Object.assign({}, DEFAULT_SETTINGS, saved || {});
+  const merged = Object.assign({}, DEFAULT_SETTINGS, saved || {});
+  merged.appearance = Object.assign({}, DEFAULT_SETTINGS.appearance, (saved && saved.appearance) || {});
+  return merged;
 }
 
 function saveSettings(s) {
@@ -60,8 +64,9 @@ function applySettings() {
   render.setLeftHanded(settings.leftHanded);
   render.setLanes(settings.laneMode === 'guitar' ? 5 : 4);
   document.body.classList.toggle('theme-rwanda', settings.theme === 'rwanda');
-  document.body.classList.toggle('reduce-fx', !!settings.reduceEffects);
-  motion.setReducedMotion(!!settings.reduceEffects);
+  appearance.apply(settings.appearance);
+  document.body.classList.toggle('reduce-fx', !!(settings.reduceEffects || appearance.reduceMotionOn()));
+  motion.setReducedMotion(!!(settings.reduceEffects || appearance.reduceMotionOn()));
   i18n.setLanguage(settings.language);
   input.setBindings(settings.bindings);
   input.setStarKey(settings.starKey);
@@ -106,6 +111,7 @@ async function handleStartGame({ song, difficulty, playlist: pl, index = 0 }) {
     });
     game.startSong(song, difficulty, chart, settings, { autoplay, buffer });
     game.setBufferHandle(buffer);
+    progress.setLastSong(song.id);
     ui.goHud();
   } finally {
     ui.showLoading(false);
@@ -231,6 +237,7 @@ async function init() {
   const canvas = document.getElementById('gameCanvas');
   render.init(canvas);
   applySettings();
+  appearance.watch();
 
   const cleanupPointer = input.attachPointer(canvas, render.laneFromX);
 
@@ -266,8 +273,13 @@ async function init() {
   if (params.get('lanes')) { settings.laneMode = params.get('lanes') === '5' ? 'guitar' : 'tiles'; applySettings(); }
   if (params.get('lang')) { settings.language = params.get('lang'); i18n.setLanguage(settings.language); }
   if (params.get('nofail') === '1') settings.noFail = true;
-  if (params.get('speed')) { settings.noteSpeed = parseFloat(params.get('speed')) || 5; }
+  if (params.get('speed')) { settings.noteSpeed = parseFloat(params.get('speed')) || 2; }
   if (params.get('mode')) settings.gameMode = params.get('mode') === 'classic' ? 'classic' : 'lives';
+  const look = params.get('appearance') || params.get('ui');
+  if (look && ['auto', 'ijoro', 'umucyo'].includes(look)) { settings.appearance.mode = look; applySettings(); }
+  if (params.get('accent')) { settings.appearance.accent = params.get('accent'); applySettings(); }
+  if (params.get('mood')) { progress.setMood(params.get('mood')); }
+  if (params.get('textsize')) { settings.appearance.textSize = parseInt(params.get('textsize'), 10) || 100; applySettings(); }
 
   await library.loadLibrary();
   ui.refreshLibrary();

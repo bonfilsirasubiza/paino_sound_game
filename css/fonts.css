@@ -1,0 +1,38 @@
+/* ---------------------------------------------------------------------------
+   Self-hosted, offline fonts (OFL). Latin subset, WOFF2, font-display: swap.
+   Sources: @fontsource-variable/outfit, @fontsource-variable/inter,
+            @fontsource/atkinson-hyperlegible  (all SIL Open Font License 1.1).
+   Credited in CREDITS.md and on the in-app Credits screen.
+   --------------------------------------------------------------------------- */
+
+@font-face {
+  font-family: 'Outfit';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('../assets/fonts/outfit-latin-var.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('../assets/fonts/inter-latin-var.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Atkinson Hyperlegible';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('../assets/fonts/atkinson-latin-400.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Atkinson Hyperlegible';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('../assets/fonts/atkinson-latin-700.woff2') format('woff2');
+}

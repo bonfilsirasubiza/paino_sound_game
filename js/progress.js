@@ -41,8 +41,14 @@ const DEFAULT = {
   firstLaunch: null,
   daysPlayed: [],
   totalRuns: 0,
-  createdAt: null
+  createdAt: null,
+  xp: 0,                     // experience for the level/rank ring
+  mood: null,                // last chosen player mood (optional check-in)
+  moodDay: null,             // day stamp of that choice (prompt at most 1x/day)
+  lastSongId: null           // most recently played song (Home "Continue")
 };
+
+const RANKS = ['Umuhanga', 'Intore', 'Icyamamare', 'Inkundwa', 'Umukuru'];
 
 let cache = null;
 
@@ -242,8 +248,49 @@ export function computeRunReward(results) {
 export function grantRunReward(results) {
   const amount = computeRunReward(results);
   if (amount > 0) addCoins(amount);
+  if (!results || !results.fail) {
+    const gain = (results && results.stars ? results.stars * 20 : 0)
+      + Math.min(60, (results && results.perfect) || 0);
+    addXp(gain);
+  }
   markDailyPlay();
   return amount;
+}
+
+/* ---------------- last played song ---------------- */
+export function getLastSong() { return load().lastSongId; }
+export function setLastSong(id) { const p = load(); p.lastSongId = id || null; save(); return p.lastSongId; }
+
+/* ---------------- mood check-in (player-chosen only) ---------------- */
+export function getMood() { return load().mood; }
+export function setMood(id) {
+  const p = load();
+  p.mood = id || null;
+  p.moodDay = id ? dayStamp() : null;
+  save();
+  return p.mood;
+}
+export function moodCheckedToday() {
+  const p = load();
+  return !!p.mood && p.moodDay === dayStamp();
+}
+
+/* ---------------- level / XP / rank ---------------- */
+export function getXp() { return load().xp || 0; }
+export function addXp(n) {
+  const p = load();
+  p.xp = Math.max(0, (p.xp || 0) + Math.round(n || 0));
+  save();
+  return p.xp;
+}
+export function getLevelInfo() {
+  const xp = load().xp || 0;
+  const level = Math.floor(Math.sqrt(xp / 120)) + 1;
+  const cur = 120 * Math.pow(level - 1, 2);
+  const next = 120 * Math.pow(level, 2);
+  const into = xp - cur, need = next - cur;
+  const rank = RANKS[Math.min(RANKS.length - 1, Math.floor((level - 1) / 4))];
+  return { level, xp, into, need, pct: need ? Math.round((into / need) * 100) : 0, rank };
 }
 
 /* ---------------- testing helper ---------------- */

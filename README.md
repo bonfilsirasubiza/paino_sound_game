@@ -255,7 +255,10 @@ js/
   game.js             gameplay: timing, hit detection, scoring, star power, modes/lives
   input.js            keyboard / touch / gamepad, remap
   render.js           canvas rendering: highway, notes, effects, hearts HUD
-  ui.js               all screens and DOM UI (shop, leaderboard, artist, privacy, roadmap)
+  ui.js               all screens and DOM UI (Home, Isomero, shop, leaderboard, artist, privacy, roadmap)
+  ui/card.js          reusable home/feature icon cards + quick-actions popover
+  appearance.js       Ijoro/Umucyo look, accent colours, text size, a11y options
+  contrast.js         WCAG contrast helpers (used at runtime + by tools/check_contrast.mjs)
   library.js          library, import, ID3, filters, preview, playlist
   analyzer.js         BPM/offset detection + auto-chart generation
   editor.js           waveform/timeline chart editor
@@ -278,7 +281,11 @@ tools/
   selftest_autoplay_all.js  autoplay every song x difficulty
   make_icons.mjs      generate PWA + store icons (zero-dep PNG encoder)
   screenshots.mjs     capture store screenshots via CDP
+  screenshots_ui_steps.mjs  Home/Isomero/board set -> screenshots/ui-steps/
+  check_contrast.mjs  WCAG AA contrast across every theme, accent and mood
+  check_home_noscroll.mjs   assert Home fits without scrolling at 5 viewports
   perf_check.mjs      FPS probe under CPU throttling (best-effort)
+assets/fonts/         vendored OFL fonts (Outfit, Inter, Atkinson Hyperlegible)
 songs/
   index.json          optional scanned-file index
   rwanda/             drop your own music here

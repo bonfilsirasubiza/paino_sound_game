@@ -8,7 +8,7 @@
 export const CONFIG = {
   appId: 'ishema-piano-beatz',
   appName: 'ISHEMA Piano Beatz',
-  version: '1.1.1',
+  version: '1.2.0',
 
   // --- Artist partnership -------------------------------------------------
   // PLACEHOLDER: real artists / rights holders write to this address to have

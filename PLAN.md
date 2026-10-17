@@ -44,10 +44,21 @@ Tick an item only after it is tested. `AUDIT.md` holds the evidence-based baseli
 - [ ] Menu music loop with mute + fade + cache-first
 
 ## Phase 3 — UI redesign
-- [ ] Home/Library/Game/Results/Settings/Shop/Leaderboard/... redesigned per docs/03
-- [ ] Themes Neon/Rwanda/Umuriro n'Urubura with live transition
+- [~] Home (STEP 1) + Isomero/Library (STEP 2) redesigned; Game board (STEP 3) in progress; Results/Settings/Shop/Leaderboard per docs/03 remain
+- [~] Ijoro/Umucyo looks + 8 accent colours (appearance model) done; legacy Neon/Rwanda render themes kept for the board; Umuriro n'Urubura remain
 - [ ] Animated boards: Leaderboard, Achievements, Daily Rewards, Stats, Lucky wheel
-- [ ] Reduce effects + prefers-reduced-motion + adaptive quality
+- [x] Reduce effects + prefers-reduced-motion respected (`.reduce-fx`, motion.setReducedMotion)
+
+## UI STEPS (Home / Isomero / board)
+- [x] Type scale + vendored OFL fonts (Outfit/Inter/Atkinson Hyperlegible), offline
+- [x] Appearance model: Ijoro/Umucyo/auto, 8 accents, text size, dyslexic font, colour-blind, high-contrast, reduce motion + Settings panel
+- [x] Home redesigned; **no scroll** at 360×640, 360×800, 412×915, 768×1024, 1280×720 (`tools/check_home_noscroll.mjs`)
+- [x] Isomero redesigned: tabs + counts, search/sort/genre, "Made for your mood" row, `.scard` grid (stars, heart, lock, mood-match, energy, difficulty dots), sticky detail bar
+- [x] Board travel-time spec: Byoroshye 2.6s / Hagati 2.2s / Bikomeye 1.9s / Inzobere 1.6s; Speed 1–5 (default 2) 1.3× either way; tempo surge clamped to ≤15%
+- [x] Player mood from own choice + gameplay only (no camera/mic/sensors); stated in Settings + privacy
+- [x] WCAG AA contrast checker (`tools/check_contrast.mjs`) — 50 pairs pass
+- [x] UI-steps screenshots (14) in `screenshots/ui-steps/` (Ijoro+Umucyo, every mood, rw/en)
+- [ ] Board photo backgrounds (falls back to gradient; no licensed images bundled)
 
 ## Phase 3B — Motion / emotion / interaction
 - [x] `js/motion.js`, `js/emotion.js`, `js/mascot.js` (flat `js/` to match repo)
@@ -69,9 +80,9 @@ Tick an item only after it is tested. `AUDIT.md` holds the evidence-based baseli
 - [ ] Simulated human taps ±30 ms
 - [ ] Attach flow + `check_release.py` (fail/pass)
 - [ ] Navigation, offline reload, reduced motion, migration
-- [ ] Perf 4× CPU throttle at 360×800; cold start < 2 s; no leaks; 0 network during play
+- [~] Perf 4× CPU throttle at 360×800: tool hardened (occlusion/renderer flags + 360×800); measures ~12 FPS headless (software renderer — environment-limited, see FINAL_REPORT)
 - [ ] Motion/interaction/mood tests
-- [ ] AFTER screenshots (3 themes × 2 langs) + FINAL_REPORT + commit
+- [~] AFTER screenshots done for UI steps (`screenshots/ui-steps/`); 3 themes × 2 langs set still todo
 
 ## Definition of Done
 - [ ] Every item ticked with evidence; no console errors, dead buttons, raw keys or foreign text

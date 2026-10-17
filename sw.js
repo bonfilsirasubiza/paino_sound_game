@@ -1,7 +1,7 @@
 // ISHEMA Piano Beatz service worker — offline-first, cache-first for app shell.
 // Bump CACHE_VERSION on every release so `sw.js` changes, which triggers the
 // in-app "new version available" toast (see js/ui.js showUpdateToast).
-const CACHE_VERSION = 'ishema-v1.1.1';
+const CACHE_VERSION = 'ishema-v1.2.0';
 const RUNTIME_CACHE = CACHE_VERSION + '-runtime';
 
 const PRECACHE = [
@@ -9,8 +9,16 @@ const PRECACHE = [
   './index.html',
   './manifest.webmanifest',
   './css/style.css',
+  './css/fonts.css',
+  './css/ui-steps.css',
+  './assets/fonts/outfit-latin-var.woff2',
+  './assets/fonts/inter-latin-var.woff2',
+  './assets/fonts/atkinson-latin-400.woff2',
+  './assets/fonts/atkinson-latin-700.woff2',
   './js/config.js',
   './js/utils.js',
+  './js/contrast.js',
+  './js/appearance.js',
   './js/storage.js',
   './js/i18n.js',
   './js/audio.js',
@@ -33,9 +41,11 @@ const PRECACHE = [
   './js/emotion.js',
   './js/mascot.js',
   './js/ui.js',
+  './js/ui/card.js',
   './js/main.js',
   './songs/index.json',
   './songs/featured.json',
+  './songs/credits.json',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/maskable-192.png',
