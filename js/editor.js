@@ -223,7 +223,7 @@ function findNote(lane, t) {
 }
 
 function attachKeyEvents() {
-  const bindings = (window.__gapetiBindings || ['KeyA', 'KeyS', 'KeyD', 'KeyF', 'KeyG']);
+  const bindings = (window.__ishemaBindings || ['KeyA', 'KeyS', 'KeyD', 'KeyF', 'KeyG']);
   keyHandler = (e) => {
     if (!view || e.repeat) return;
     const lane = bindings.indexOf(e.code);

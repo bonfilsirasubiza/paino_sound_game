@@ -5,7 +5,15 @@
 //
 // It lists every resource request the page made, flags anything cross-origin,
 // then exercises the app (screens + a short autoplay run) and re-checks.
-// The game must make **no cross-origin / external requests** at runtime.
+// The game must make **no cross-origin / external requests** at runtime, with
+// one passive exception: the optional transparent board-backdrop image
+// (CONFIG.boardBgImageWeb), which fails over to the bundled photo offline and
+// is never required for gameplay. Anything else cross-origin fails the audit.
+
+import { CONFIG } from '../js/config.js';
+
+const ALLOWED_EXTERNAL = (typeof CONFIG !== 'undefined' && CONFIG.boardBgImageWeb)
+  ? [CONFIG.boardBgImageWeb.split('?')[0]] : [];
 
 export async function run() {
   const origin = location.origin;
@@ -16,8 +24,12 @@ export async function run() {
     try {
       const u = new URL(url, origin);
       const sameOrigin = u.origin === origin || u.protocol === 'blob:' || u.protocol === 'data:';
-      const rec = { url: u.href, via, sameOrigin };
-      if (!seen.has(rec.url + via)) { seen.add(rec.url + via); if (!sameOrigin) external.push(rec); }
+      const allowed = ALLOWED_EXTERNAL.some((p) => u.href.startsWith(p));
+      const rec = { url: u.href, via, sameOrigin, allowed };
+      if (!seen.has(rec.url + via)) {
+        seen.add(rec.url + via);
+        if (!sameOrigin && !allowed) external.push(rec);
+      }
     } catch (e) { /* relative */ }
   };
 
@@ -46,7 +58,7 @@ export async function run() {
   window.open = function (u) { classify(u, 'window.open'); return null; };
 
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-  const g = window.__gapeti;
+  const g = window.__ishema;
 
   // 3. Exercise the app without any user-intent external links.
   try {
@@ -74,6 +86,7 @@ export async function run() {
   const report = {
     origin,
     totalRecorded: seen.size,
+    externalAllowed: ALLOWED_EXTERNAL,
     externalCount: external.length,
     external,
     ok: external.length === 0

@@ -84,10 +84,10 @@ async function main() {
     await send('Page.navigate', { url: base });
     const deadline = Date.now() + 15000;
     while (Date.now() < deadline) {
-      try { const r = await send('Runtime.evaluate', { expression: '!!window.__gapetiReady', returnByValue: true }); if (r.result && r.result.value) break; } catch {}
+      try { const r = await send('Runtime.evaluate', { expression: '!!window.__ishemaReady', returnByValue: true }); if (r.result && r.result.value) break; } catch {}
       await sleep(150);
     }
-    await send('Runtime.evaluate', { expression: "window.__gapeti.ui.showScreen('menu-main')", returnByValue: true });
+    await send('Runtime.evaluate', { expression: "window.__ishema.ui.showScreen('menu-main')", returnByValue: true });
     await sleep(700);
     const r = await send('Runtime.evaluate', { expression: EXPR, returnByValue: true });
     const info = JSON.parse(r.result.value);

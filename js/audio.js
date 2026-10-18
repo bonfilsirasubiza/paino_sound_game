@@ -114,6 +114,32 @@ export async function decodeAudioData(arrayBuffer) {
 }
 
 /* ---------- SFX ---------- */
+// Judge sounds: Perfect = bright chime, Good = blip, Miss = low thud.
+// The beat music itself is untouched — these are short, quiet accents.
+export function playRating(rating, streak = 0) {
+  if (rating === 'perfect') playPerfectChime(streak);
+  else if (rating === 'miss') playMissSound();
+  else playHit(streak);
+}
+
+function playPerfectChime(streak = 0) {
+  const c = getContext();
+  const t = c.currentTime;
+  const base = 988 + Math.min(streak, 20) * 10;
+  [base, base * 1.5].forEach((f, i) => {
+    const o = c.createOscillator();
+    const g = c.createGain();
+    o.type = 'triangle';
+    o.frequency.value = f;
+    const st = t + i * 0.045;
+    g.gain.setValueAtTime(0.0001, st);
+    g.gain.exponentialRampToValueAtTime(0.22, st + 0.006);
+    g.gain.exponentialRampToValueAtTime(0.0001, st + 0.16);
+    o.connect(g).connect(sfxGain);
+    o.start(st); o.stop(st + 0.18);
+  });
+}
+
 export function playHit(streak = 0) {
   const c = getContext();
   const t = c.currentTime;
@@ -205,7 +231,7 @@ const FEELS = {
 /* 15 original synthesizer songs. Data only; rendered by the same engine.
    unlockPrice is in coins (0 = free / starter). */
 export const DEMO_CONFIGS = [
-  { id: 'demo1',  title: 'Ingoma Yacu',       artist: 'Gapeti Ensemble',    genre: 'Traditional', feel: 'ingoma',    bpm: 100, bars: 40, seed: 1234,  root: 261.63, unlockPrice: 0 },
+  { id: 'demo1',  title: 'Ingoma Yacu',       artist: 'ISHEMA Ensemble',    genre: 'Traditional', feel: 'ingoma',    bpm: 100, bars: 40, seed: 1234,  root: 261.63, unlockPrice: 0 },
   { id: 'demo2',  title: 'Kigali Nights',     artist: 'Amahoro Beats',      genre: 'Afrobeat',    feel: 'afro',      bpm: 120, bars: 48, seed: 98765, root: 293.66, unlockPrice: 0 },
   { id: 'demo3',  title: 'Amahoro Anthem',    artist: 'Inanga Project',     genre: 'Gospel',      feel: 'gospel',    bpm: 140, bars: 56, seed: 555,   root: 261.63, unlockPrice: 0 },
   { id: 'demo4',  title: 'Umuduri w\'Ijoro',  artist: 'Umuseke Trio',       genre: 'Gakondo',     feel: 'umuduri',   bpm: 96,  bars: 36, seed: 2024,  root: 220.00, unlockPrice: 120 },
@@ -213,7 +239,7 @@ export const DEMO_CONFIGS = [
   { id: 'demo6',  title: 'Amakondera',        artist: 'Abakondera',         genre: 'Traditional', feel: 'amakondera',bpm: 72,  bars: 40, seed: 777,   root: 233.08, unlockPrice: 150 },
   { id: 'demo7',  title: 'Ikirenga',          artist: 'Kigali Waves',       genre: 'Afrobeat',    feel: 'modern',    bpm: 128, bars: 44, seed: 31337, root: 311.13, unlockPrice: 150 },
   { id: 'demo8',  title: 'Igitangaza',        artist: 'Amahoro Beats',      genre: 'Gospel',      feel: 'gospel',    bpm: 132, bars: 48, seed: 606,   root: 261.63, unlockPrice: 180 },
-  { id: 'demo9',  title: 'Umuhigo',           artist: 'Gapeti Ensemble',    genre: 'Traditional', feel: 'ingoma',    bpm: 108, bars: 40, seed: 909,   root: 196.00, unlockPrice: 180 },
+  { id: 'demo9',  title: 'Umuhigo',           artist: 'ISHEMA Ensemble',    genre: 'Traditional', feel: 'ingoma',    bpm: 108, bars: 40, seed: 909,   root: 196.00, unlockPrice: 180 },
   { id: 'demo10', title: 'Intore',            artist: 'Intore Drummers',    genre: 'Traditional', feel: 'ingoma',    bpm: 116, bars: 44, seed: 1212,  root: 174.61, unlockPrice: 200 },
   { id: 'demo11', title: 'Ibihe',             artist: 'Umuseke Trio',       genre: 'Gakondo',     feel: 'umuduri',   bpm: 88,  bars: 34, seed: 3434,  root: 261.63, unlockPrice: 200 },
   { id: 'demo12', title: 'Urugendo',          artist: 'Kigali Waves',       genre: 'Afrobeat',    feel: 'afro',      bpm: 124, bars: 44, seed: 5656,  root: 349.23, unlockPrice: 220 },

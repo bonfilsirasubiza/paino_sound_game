@@ -1,10 +1,8 @@
 import * as particles from './particles.js';
-import * as input from './input.js';
 import { CONFIG } from './config.js';
 
 const LANE_COLORS = ['#22c55e', '#ef4444', '#f59e0b', '#3b82f6', '#a855f7'];
 const LANE_GLOW = ['#4ade80', '#f87171', '#fbbf24', '#60a5fa', '#c084fc'];
-const LANE_KEYS = ['A', 'S', 'D', 'F', 'G'];
 
 let canvas, ctx;
 let dpr = Math.max(1, window.devicePixelRatio || 1);
@@ -14,25 +12,46 @@ let leftHanded = false;
 let laneCount = 4; // 'tiles' = 4 lanes (default), 'guitar' = 5
 let beams = [];
 
-// Background scenery (a person silhouette) drawn behind the lanes. Bundled
-// locally; if it fails to load we draw a procedural silhouette instead.
+// Background scenery drawn behind the lanes: a transparent online SVG first
+// (PD treble clef, CORS-enabled), then the bundled photo, then a procedural
+// silhouette — the board always renders even fully offline.
 let boardImg = null;
 let boardImgTried = false;
-
-// A "slapper" mallet that bobs with the music and slams down on each hit.
-const slapper = { x: 0, targetX: 0, slam: 0, lane: 0, ready: false, t: 0 };
 
 function ensureBoardImg() {
   if (boardImgTried) return;
   boardImgTried = true;
-  const src = CONFIG && CONFIG.boardBgImage;
-  if (!src || typeof Image === 'undefined') return;
-  try {
-    const img = new Image();
-    img.onload = () => { boardImg = img; };
-    img.onerror = () => { boardImg = null; };
-    img.src = src;
-  } catch (e) { boardImg = null; }
+  if (typeof Image === 'undefined') return;
+  const tryLoad = (src, cross) => new Promise((resolve) => {
+    try {
+      const img = new Image();
+      if (cross) img.crossOrigin = 'anonymous';
+      img.onload = () => resolve(img && img.width ? img : null);
+      img.onerror = () => resolve(null);
+      img.src = src;
+    } catch (e) { resolve(null); }
+  });
+  (async () => {
+    // 1) local transparent board art (offline, primary)
+    const local = CONFIG && CONFIG.boardBgImage;
+    if (local) {
+      const img = await tryLoad(local, false);
+      if (img) { boardImg = img; return; }
+    }
+    // 2) old bundled photo fallback
+    const old = CONFIG && CONFIG.boardBgImageOld;
+    if (old) {
+      const img = await tryLoad(old, false);
+      if (img) { boardImg = img; return; }
+    }
+    // 3) faint online SVG accent (optional; never required)
+    const web = CONFIG && CONFIG.boardBgImageWeb;
+    if (web && (CONFIG.allowBoardBgNetwork !== false)) {
+      const img = await tryLoad(web, true);
+      if (img) { boardImg = img; return; }
+    }
+    boardImg = null;
+  })();
 }
 
 
@@ -60,7 +79,7 @@ function resize() {
 }
 
 export function setTheme(t) {
-  theme = t === 'rwanda' ? 'rwanda' : 'neon';
+  theme = THEMES[t] ? t : 'neon';
   if (typeof document !== 'undefined') {
     document.body.classList.toggle('theme-rwanda', theme === 'rwanda');
   }
@@ -84,10 +103,51 @@ function initBeams() {
   }
 }
 
-const ACCENT = { neon: '#06b6d4', rwanda: '#00a650' };
-const ACCENT2 = { neon: '#a855f7', rwanda: '#f9e300' };
-const STAGE_A = { neon: '#0b1020', rwanda: '#031a4d' };
-const STAGE_B = { neon: '#050608', rwanda: '#02060f' };
+// Board color modes (Settings → Color mode).
+const THEMES = {
+  neon:   { accent: '#06b6d4', accent2: '#a855f7', stageA: '#0b1020', stageB: '#050608', hue: 190, divider: '150,220,255', horizon: '6,182,212',   bodyTop: 'rgba(6,182,212,0.10)',  bodyBot: 'rgba(168,85,247,0.12)' },
+  rwanda: { accent: '#00a650', accent2: '#f9e300', stageA: '#031a4d', stageB: '#02060f', hue: 150, divider: '249,227,0',   horizon: '249,227,0',   bodyTop: 'rgba(0,35,149,0.20)',   bodyBot: 'rgba(0,166,80,0.14)' },
+  ocean:  { accent: '#0ea5e9', accent2: '#2dd4bf', stageA: '#04263a', stageB: '#010a14', hue: 200, divider: '125,211,252', horizon: '14,165,233',  bodyTop: 'rgba(14,165,233,0.12)', bodyBot: 'rgba(45,212,191,0.10)' },
+  sunset: { accent: '#f97316', accent2: '#ec4899', stageA: '#2b0f1a', stageB: '#0d0509', hue: 25,  divider: '253,186,116', horizon: '249,115,22',  bodyTop: 'rgba(249,115,22,0.12)', bodyBot: 'rgba(236,72,153,0.10)' },
+  violet: { accent: '#a855f7', accent2: '#6366f1', stageA: '#1a0f2e', stageB: '#070312', hue: 270, divider: '216,180,254', horizon: '168,85,247',  bodyTop: 'rgba(168,85,247,0.12)', bodyBot: 'rgba(99,102,241,0.10)' }
+};
+export const THEME_IDS = Object.keys(THEMES);
+
+const ACCENT = {}, STAGE_A = {}, STAGE_B = {};
+for (const id of THEME_IDS) {
+  ACCENT[id] = THEMES[id].accent;
+  STAGE_A[id] = THEMES[id].stageA;
+  STAGE_B[id] = THEMES[id].stageB;
+}
+function themePulse() { return THEMES[theme] || THEMES.neon; }
+
+// Board background colour override (Settings → Board background).
+// 'default' uses the colour-mode stage gradient; 'white' and 'darkblue'
+// replace it with a flat, high-contrast background.
+let boardBg = 'default';
+const BOARD_BG = {
+  white:    { a: '#f6f8ff', b: '#e6ecfb', ink: '#101828', divider: '40,60,110', horizon: '90,120,200', bodyTop: 'rgba(30,50,110,0.10)', bodyBot: 'rgba(60,90,180,0.14)' },
+  darkblue: { a: '#07204f', b: '#02081c', ink: '#eaf2ff', divider: '150,190,255', horizon: '90,150,255', bodyTop: 'rgba(40,90,200,0.14)', bodyBot: 'rgba(20,50,140,0.18)' }
+};
+export function setBoardBg(mode) {
+  boardBg = BOARD_BG[mode] ? mode : 'default';
+}
+
+// Phone/touch mode: draws visible tap pads below the hit line so players know
+// where to touch (input maps touches to lanes by x-position on the canvas).
+let touchMode = false;
+export function setTouchMode(on) { touchMode = !!on; }
+function stageColors(e) {
+  if (boardBg === 'default') return { a: STAGE_A[e], b: STAGE_B[e], ink: null };
+  return { a: BOARD_BG[boardBg].a, b: BOARD_BG[boardBg].b, ink: BOARD_BG[boardBg].ink };
+}
+function boardTheme() {
+  if (boardBg === 'default') return themePulse();
+  const c = BOARD_BG[boardBg];
+  return Object.assign({}, themePulse(), {
+    divider: c.divider, horizon: c.horizon, bodyTop: c.bodyTop, bodyBot: c.bodyBot
+  });
+}
 
 function geom() {
   // Vertical board: lanes are straight, top-to-bottom columns (no perspective).
@@ -142,14 +202,15 @@ export function laneFromX(x) {
 export function draw(gameState, dt = 0.016) {
   particles.update(dt);
   const s = gameState;
-  const e = theme === 'rwanda' ? 'rwanda' : 'neon';
+  const e = theme;
   if (s && s.laneCount) laneCount = s.laneCount;
   const g = geom();
 
   // stage background
+  const sc = stageColors(e);
   const grad = ctx.createRadialGradient(g.centerX, H * 0.55, H * 0.1, g.centerX, H * 0.55, H * 0.9);
-  grad.addColorStop(0, STAGE_A[e]);
-  grad.addColorStop(1, STAGE_B[e]);
+  grad.addColorStop(0, sc.a);
+  grad.addColorStop(1, sc.b);
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, W, H);
 
@@ -164,11 +225,9 @@ export function draw(gameState, dt = 0.016) {
     drawSustainsAndNotes(g, s);
     drawHitLine(g, s, e);
     particles.draw(ctx);
-    drawJudgePops(g, s);
   } else {
     particles.draw(ctx);
   }
-  drawSlapper(g, s, dt, reduce);
 
   if (s && (s.phase === 'playing' || s.phase === 'countdown' || s.phase === 'paused')) {
     drawHUD(g, s, e);
@@ -178,9 +237,9 @@ export function draw(gameState, dt = 0.016) {
 }
 
 // ---------------------------------------------------------------------------
-// Board backdrop: a soft person silhouette behind the lanes, tinted with a
-// violet wash to match the card theme. Uses the bundled image when available
-// and a procedural silhouette otherwise (fully offline).
+// Board backdrop: a person (photo) behind the lanes, tinted with a violet wash
+// to match the card theme. Uses the bundled image when available and a
+// procedural silhouette otherwise (fully offline).
 // ---------------------------------------------------------------------------
 function drawBoardBackdrop(g) {
   const op = (CONFIG && CONFIG.boardBgOpacity) || 0.16;
@@ -214,90 +273,36 @@ function drawBoardBackdrop(g) {
 
   if (boardImg && boardImg.width) {
     const iw = boardImg.width, ih = boardImg.height;
-    const h = Math.min(H * 0.86, H);
-    const w = h * (iw / ih);
+    // "cover" fit, centred, so the person fills the board behind the lanes.
+    const scale = Math.max(W / iw, H / ih);
+    const w = iw * scale, h = ih * scale;
+    const dx = (W - w) / 2;
+    const dy = (H - h) / 2;
     ctx.globalAlpha = op;
-    ctx.drawImage(boardImg, cx - w / 2, bottom - h + H * 0.02, w, h);
+    ctx.drawImage(boardImg, dx, dy, w, h);
+    // fade the top of the board so the tiles stay readable
+    ctx.globalAlpha = 1;
+    const fade = ctx.createLinearGradient(0, 0, 0, H);
+    fade.addColorStop(0, 'rgba(5,6,8,0.82)');
+    fade.addColorStop(0.5, 'rgba(5,6,8,0.22)');
+    fade.addColorStop(1, 'rgba(5,6,8,0)');
+    ctx.fillStyle = fade;
+    ctx.fillRect(0, 0, W, H);
   } else {
     drawFallback();
   }
   ctx.restore();
 }
 
-// ---------------------------------------------------------------------------
-// The "slapper": a mallet that bobs with the music and snaps down to the hit
-// line each time a note is struck. Purely visual; reduces to a gentle bob when
-// effects are reduced.
-// ---------------------------------------------------------------------------
-function drawSlapper(g, s, dt, reduce) {
-  const { hitLineY, centerX } = g;
-  const centerLaneX = centerX;
-  if (!slapper.ready) { slapper.x = centerLaneX; slapper.targetX = centerLaneX; slapper.ready = true; }
-
-  // time base: prefer the song clock, fall back to wall clock for the idle screen
-  const time = (s && typeof s.time === 'number') ? s.time : (performance.now() / 1000);
-
-  // ease the mallet toward the lane it last struck
-  const k = Math.min(1, dt * 12);
-  slapper.x += (slapper.targetX - slapper.x) * k;
-  // decay the slam impulse
-  slapper.slam = Math.max(0, slapper.slam - dt / 0.28);
-
-  const restY = hitLineY - 74;
-  const bobAmp = reduce ? 3 : 9;
-  const bob = Math.sin(time * 5.2) * bobAmp;
-  const y = restY + bob + slapper.slam * 70;
-
-  const lane = Math.max(0, Math.min(laneCount - 1, slapper.lane));
-  const col = LANE_COLORS[lane] || '#8a7bf2';
-  const glow = LANE_GLOW[lane] || '#c084fc';
-
-  ctx.save();
-  // shaft
-  ctx.strokeStyle = 'rgba(255,255,255,0.85)';
-  ctx.lineWidth = Math.max(4, W * 0.012);
-  ctx.lineCap = 'round';
-  ctx.beginPath();
-  ctx.moveTo(slapper.x, y - 46);
-  ctx.lineTo(slapper.x, y - 8);
-  ctx.stroke();
-  // head
-  const headR = Math.max(10, W * 0.028);
-  ctx.beginPath();
-  ctx.fillStyle = col;
-  ctx.shadowColor = glow;
-  ctx.shadowBlur = reduce ? 0 : 16;
-  ctx.arc(slapper.x, y, headR, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.shadowBlur = 0;
-  ctx.beginPath();
-  ctx.fillStyle = 'rgba(255,255,255,0.9)';
-  ctx.arc(slapper.x - headR * 0.3, y - headR * 0.3, headR * 0.34, 0, Math.PI * 2);
-  ctx.fill();
-
-  // impact ring at the hit line when slamming
-  if (slapper.slam > 0.35 && !reduce) {
-    const ip = (slapper.slam - 0.35) / 0.65;
-    ctx.globalAlpha = Math.max(0, 1 - (1 - ip));
-    ctx.strokeStyle = glow;
-    ctx.lineWidth = 2.5;
-    ctx.beginPath();
-    ctx.arc(slapper.x, hitLineY, 14 + (1 - ip) * 40, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.globalAlpha = 1;
-  }
-  ctx.restore();
-}
-
 function drawBeams(dt, e) {
-  const baseHue = theme === 'rwanda' ? 150 : 190;
+  const baseHue = themePulse().hue;
   for (const b of beams) {
     b.angle += b.speed * dt * 0.35;
     if (b.angle > Math.PI * 0.85) b.angle = Math.PI * 0.15;
     const ox = W / 2 + Math.sin(b.angle + b.x * 3) * W * 0.4;
     const spread = b.width * W * 0.5;
     const grd = ctx.createLinearGradient(ox, 0, ox, H);
-    const hue = theme === 'rwanda' ? baseHue + b.hue * 60 : baseHue + b.hue * 120;
+    const hue = baseHue + b.hue * 100;
     grd.addColorStop(0, `hsla(${hue}, 90%, 60%, 0.16)`);
     grd.addColorStop(1, 'hsla(0,0%,0%,0)');
     ctx.save();
@@ -323,14 +328,10 @@ function drawHighway(g, e, s) {
   ctx.translate(shakeX, shakeY);
 
   // highway body
+  const tp = boardTheme();
   const bodyGrad = ctx.createLinearGradient(0, horizonY, 0, hitLineY);
-  if (e === 'rwanda') {
-    bodyGrad.addColorStop(0, 'rgba(0,35,149,0.20)');
-    bodyGrad.addColorStop(1, 'rgba(0,166,80,0.14)');
-  } else {
-    bodyGrad.addColorStop(0, 'rgba(6,182,212,0.10)');
-    bodyGrad.addColorStop(1, 'rgba(168,85,247,0.12)');
-  }
+  bodyGrad.addColorStop(0, tp.bodyTop);
+  bodyGrad.addColorStop(1, tp.bodyBot);
   ctx.fillStyle = bodyGrad;
   ctx.beginPath();
   ctx.moveTo(centerX - halfAtHorizon, horizonY);
@@ -348,7 +349,7 @@ function drawHighway(g, e, s) {
     const norm = -1 + (i / laneCount) * 2;
     const xTop = centerX + norm * halfAtHorizon;
     const xBot = centerX + norm * halfAtHit;
-    ctx.strokeStyle = `rgba(${e === 'rwanda' ? '249,227,0' : '150,220,255'},${0.07 + 0.12 * pulse})`;
+    ctx.strokeStyle = `rgba(${tp.divider},${0.07 + 0.12 * pulse})`;
     ctx.lineWidth = 1.5;
     ctx.beginPath();
     ctx.moveTo(xTop, horizonY);
@@ -389,7 +390,7 @@ function drawHighway(g, e, s) {
   // horizon glow
   const hg = ctx.createLinearGradient(0, horizonY - 20, 0, horizonY + 20);
   hg.addColorStop(0, 'rgba(255,255,255,0)');
-  hg.addColorStop(0.5, e === 'rwanda' ? 'rgba(249,227,0,0.35)' : 'rgba(6,182,212,0.35)');
+  hg.addColorStop(0.5, `rgba(${tp.horizon},0.35)`);
   hg.addColorStop(1, 'rgba(255,255,255,0)');
   ctx.fillStyle = hg;
   ctx.fillRect(centerX - halfAtHorizon, horizonY - 20, halfAtHorizon * 2, 40);
@@ -481,8 +482,9 @@ function drawSustainsAndNotes(g, s) {
     const p = scaleAt(delta, spawnAhead);
     const pos = noteScreenPos(g, n.lane, p);
     const grow = 1 + 0.04 * Math.min(1, Math.max(0, p)); // tiles grow as they near the line
-    const tw = laneW * 0.86 * grow;
-    const th = Math.max(16, laneW * 0.5) * grow;
+    // "Wall tiles": tall portrait bricks — clearly taller than wide.
+    const tw = laneW * 0.72 * grow;
+    const th = Math.max(42, laneW * 1.6) * grow;
     const color = LANE_COLORS[n.lane];
     const appear = Math.max(0, Math.min(1, p / 0.12));
     const isPreview = preview.has(n);
@@ -496,12 +498,12 @@ function drawSustainsAndNotes(g, s) {
     }
 
     // trail
-    const trailGrad = ctx.createLinearGradient(pos.x, pos.y - th * 4, pos.x, pos.y);
+    const trailGrad = ctx.createLinearGradient(pos.x, pos.y - th * 2, pos.x, pos.y);
     trailGrad.addColorStop(0, 'rgba(255,255,255,0)');
     trailGrad.addColorStop(1, color);
     ctx.fillStyle = trailGrad;
     ctx.globalAlpha *= 0.22;
-    ctx.fillRect(pos.x - tw / 2, pos.y - th * 4, tw, th * 4);
+    ctx.fillRect(pos.x - tw / 2, pos.y - th * 2, tw, th * 2);
     ctx.globalAlpha = n.hit && !n.missed ? Math.max(0, 1 - (-delta) * 6) : appear;
 
     // glass tile: dark core + colored inner edge + inner glow
@@ -520,13 +522,16 @@ function drawSustainsAndNotes(g, s) {
     ig.addColorStop(0.55, hexA(color, 0.06));
     ig.addColorStop(1, hexA(color, 0));
     ctx.fillStyle = ig;
-    roundRect(ctx, pos.x - tw / 2 + 2, pos.y - th / 2 + 2, tw - 4, th - 4, Math.min(tw, th) * 0.2);
+    roundRect(ctx, pos.x - tw / 2 + 2, pos.y - th / 2 + 2, tw - 4, th - 4, Math.min(tw, th) * 0.18);
     ctx.fill();
 
-    // shape icon (color-blind aid)
-    ctx.fillStyle = color;
-    ctx.globalAlpha *= 0.95;
-    drawShape(ctx, pos.x, pos.y, Math.min(tw, th) * 0.22, n.lane);
+    // brick seam (wall-tile look)
+    ctx.strokeStyle = hexA(color, 0.4);
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(pos.x - tw / 2 + 4, pos.y);
+    ctx.lineTo(pos.x + tw / 2 - 4, pos.y);
+    ctx.stroke();
     ctx.globalAlpha = n.hit && !n.missed ? Math.max(0, 1 - (-delta) * 6) : appear;
 
     // hold drain fill
@@ -539,20 +544,6 @@ function drawSustainsAndNotes(g, s) {
       ctx.fill();
     }
     ctx.restore();
-  }
-
-  function drawShape(c, x, y, r, lane) {
-    if (lane === 0) { c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.closePath(); c.fill(); return; }
-    const sides = lane === 1 ? 4 : lane === 2 ? 3 : lane === 3 ? 5 : 6;
-    const rot = lane === 1 ? Math.PI / 4 : -Math.PI / 2;
-    c.beginPath();
-    for (let i = 0; i < sides; i++) {
-      const a = rot + (i / sides) * Math.PI * 2;
-      const px = x + Math.cos(a) * r, py = y + Math.sin(a) * r;
-      if (i === 0) c.moveTo(px, py); else c.lineTo(px, py);
-    }
-    c.closePath();
-    c.fill();
   }
 }
 
@@ -589,44 +580,46 @@ function drawHitLine(g, s, e) {
   ctx.stroke();
   ctx.restore();
 
-  // lane key labels
-  const laneW = (halfAtHit * 2) / laneCount;
+  // Touch pads (phones): one visible pad per lane below the hit line.
+  if (touchMode && s) drawTouchPads(g, s, e);
+}
+
+function drawTouchPads(g, s, e) {
+  const { hitLineY, halfAtHit, centerX } = g;
+  const padH = Math.max(52, H * 0.09);
+  const gap = 8;
+  const padW = (halfAtHit * 2 - gap * (laneCount + 1)) / laneCount;
+  const y = Math.min(hitLineY + 14, H - padH - 8);
+  ctx.save();
   for (let i = 0; i < laneCount; i++) {
     const dispLane = leftHanded ? laneCount - 1 - i : i;
-    const x = centerX - halfAtHit + laneW * (dispLane + 0.5);
-    ctx.save();
-    ctx.globalAlpha = 0.35 + s.laneFlash[i] * 0.5;
-    ctx.fillStyle = '#fff';
-    ctx.font = `600 ${Math.max(11, Math.min(18, laneW * 0.28))}px system-ui, sans-serif`;
+    const x = centerX - halfAtHit + gap + dispLane * (padW + gap);
+    const down = s.laneFlash ? s.laneFlash[i] : 0;
+    const color = LANE_COLORS[i];
+    ctx.globalAlpha = 0.16 + 0.5 * down;
+    ctx.fillStyle = hexA(color, 0.5);
+    roundRect(ctx, x, y, padW, padH, 12);
+    ctx.fill();
+    ctx.globalAlpha = 0.75;
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = color;
+    roundRect(ctx, x, y, padW, padH, 12);
+    ctx.stroke();
+    ctx.globalAlpha = 0.9;
+    ctx.fillStyle = '#ffffff';
+    ctx.font = `800 ${Math.max(14, padH * 0.34)}px system-ui, sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    const bindings = input.getBindings();
-    ctx.fillText(input.keyLabel(bindings[i]), x, hitLineY + 32);
-    ctx.restore();
+    ctx.fillText(String(dispLane + 1), x + padW / 2, y + padH / 2);
   }
+  ctx.restore();
 }
 
 function drawJudgePops(g, s) {
-  const { hitLineY, centerX } = g;
-  const now = s.songTime;
-  ctx.save();
-  ctx.textAlign = 'center';
-  for (const p of s.judgePops) {
-    const age = now - p.time;
-    if (age < 0 || age > 0.7) continue;
-    const alpha = Math.max(0, 1 - age / 0.7);
-    const y = hitLineY - 80 - age * 55;
-    let text = 'GOOD', color = '#fbbf24';
-    if (p.rating === 'perfect') { text = 'PERFECT'; color = '#22d3ee'; }
-    else if (p.rating === 'miss') { text = 'MISS'; color = '#ef4444'; }
-    ctx.globalAlpha = alpha;
-    ctx.fillStyle = color;
-    ctx.shadowBlur = 12;
-    ctx.shadowColor = color;
-    ctx.font = `800 ${Math.max(16, H * 0.028)}px system-ui, sans-serif`;
-    ctx.fillText(text, centerX, y);
-  }
-  ctx.restore();
+  // Judge text popups (GOOD/PERFECT/MISS) removed from the board by request —
+  // hit feedback is now audio-only (see js/audio.js playRating). This stub is
+  // kept so any legacy call sites stay safe.
+  return;
 }
 
 function drawHUD(g, s, e) {
@@ -778,7 +771,7 @@ function drawCountdown(g, s) {
   ctx.globalAlpha = 0.9;
   ctx.fillStyle = '#fff';
   ctx.shadowBlur = 30;
-  ctx.shadowColor = ACCENT[theme === 'rwanda' ? 'rwanda' : 'neon'];
+  ctx.shadowColor = ACCENT[theme];
   ctx.font = `900 ${Math.max(80, H * 0.25)}px system-ui, sans-serif`;
   ctx.fillText(String(n), W / 2, H * 0.45);
   ctx.restore();
@@ -880,47 +873,26 @@ export function drawEditor(view) {
 }
 
 export function drawIdle(dt = 0.016) {
-  const e = theme === 'rwanda' ? 'rwanda' : 'neon';
+  const e = theme;
   const g = geom();
+  const sc = stageColors(e);
   const grad = ctx.createRadialGradient(g.centerX, H * 0.55, H * 0.1, g.centerX, H * 0.55, H * 0.9);
-  grad.addColorStop(0, STAGE_A[e]);
-  grad.addColorStop(1, STAGE_B[e]);
+  grad.addColorStop(0, sc.a);
+  grad.addColorStop(1, sc.b);
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, W, H);
   drawBoardBackdrop(g);
   drawBeams(dt, e);
   drawHighway(g, e, null);
-  drawSlapper(g, null, dt, false);
   particles.update(dt);
   particles.draw(ctx);
 }
 
-/* ---------- tile feedback (called from the hit/miss callbacks) ---------- */
-export function laneHitFx(lane, rating) {
-  const g = geom();
-  const laneW = (g.halfAtHit * 2) / laneCount;
-  const dispLane = leftHanded ? laneCount - 1 - lane : lane;
-  const x = g.centerX - g.halfAtHit + laneW * (dispLane + 0.5);
-  const y = g.hitLineY;
-  // swing the slapper to this lane and slam it down
-  slapper.lane = lane;
-  slapper.targetX = x;
-  slapper.slam = 1;
-  slapper.ready = true;
-  if (rating === 'perfect') {
-    particles.emit(x, y, 16, '#ffd166', 260, 0.5);   // fire sparks
-    particles.emit(x, y, 8, LANE_GLOW[lane], 200, 0.5);
-  } else {
-    particles.emit(x, y, 12, '#bfe9ff', 200, 0.45);   // ice shards
-  }
-}
+/* ---------- tile feedback (called from the hit/miss callbacks) ----------
+   Kept as no-ops on purpose: the board stays clean (no spark/particle
+   circles flying around) and only the song audio is heard while playing. */
+export function laneHitFx() {}
 
-export function laneMissFx(lane) {
-  const g = geom();
-  const laneW = (g.halfAtHit * 2) / laneCount;
-  const dispLane = leftHanded ? laneCount - 1 - lane : lane;
-  const x = g.centerX - g.halfAtHit + laneW * (dispLane + 0.5);
-  particles.emit(x, g.hitLineY, 10, '#ef4444', 180, 0.4);
-}
+export function laneMissFx() {}
 
 export function getSize() { return { W, H }; }

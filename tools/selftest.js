@@ -1,7 +1,7 @@
 // In-page self-test suite. Loaded by the headless harness via:
 //   import('/tools/selftest.js').then(m => m.run())
 export async function run() {
-  const g = window.__gapeti;
+  const g = window.__ishema;
   const results = [];
   const test = async (name, fn) => {
     try {
@@ -51,7 +51,7 @@ export async function run() {
   await test('WAV encode + import folder', async () => {
     const buf = g.audio.renderToneBuffer(128, 42, 8);
     const wav = encodeWav(buf);
-    const f1 = new File([wav], 'Gapeti Test - Demo One.wav', { type: 'audio/wav' });
+    const f1 = new File([wav], 'ISHEMA Test - Demo One.wav', { type: 'audio/wav' });
     const res = await g.library.importFiles([f1], { tagRwandan: true, autoAnalyze: true });
     const lib = g.library.getLibrary();
     const found = lib.find((s) => s.title === 'Demo One');
@@ -61,7 +61,7 @@ export async function run() {
   await test('import dedupe (skip duplicate)', async () => {
     const buf = g.audio.renderToneBuffer(128, 42, 8);
     const wav = encodeWav(buf);
-    const f1 = new File([wav], 'Gapeti Test - Demo One.wav', { type: 'audio/wav' });
+    const f1 = new File([wav], 'ISHEMA Test - Demo One.wav', { type: 'audio/wav' });
     const before = g.library.getLibrary().filter(s=>s.title==='Demo One').length;
     const res = await g.library.importFiles([f1], { tagRwandan: true, autoAnalyze: false });
     const after = g.library.getLibrary().filter(s=>s.title==='Demo One').length;
@@ -184,7 +184,7 @@ export async function run() {
   });
 
   await test('star power doubles score', async () => {
-    if (!window.__gapeti) return { pass: false, detail: 'gapeti gone href=' + location.href };
+    if (!window.__ishema) return { pass: false, detail: 'ishema gone href=' + location.href };
     await g.audio.unlock();
     const buf = g.audio.renderToneBuffer(120, 7, 10);
     const chart = { bpm: 120, offset: 0, notes: g.analyzer.generateChart({ bpm: 120, offset: 0, duration: buf.duration, difficulty: 'easy', envData: null, seed: 2 }) };
@@ -207,7 +207,7 @@ export async function run() {
   });
 
   await test('score saved + best detection', async () => {
-    if (!window.__gapeti) return { pass: false, detail: 'gapeti gone href=' + location.href };
+    if (!window.__ishema) return { pass: false, detail: 'ishema gone href=' + location.href };
     await g.audio.unlock();
     const buf = g.audio.renderToneBuffer(120, 11, 8);
     const chart = { bpm: 120, offset: 0, notes: g.analyzer.generateChart({ bpm: 120, offset: 0, duration: buf.duration, difficulty: 'easy', envData: null, seed: 5 }) };

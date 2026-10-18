@@ -174,14 +174,8 @@ export function update(dt) {
   if (s.phase === 'countdown') {
     const c = Math.ceil(-s.songTime + 0.0001);
     s.countdownValue = c;
-    if (c !== countdownLast && c >= 0) {
-      countdownLast = c;
-      if (c > 0) audio.playCountBeep(false);
-    }
-    if (s.songTime >= 0) {
-      s.phase = 'playing';
-      audio.playCountBeep(true);
-    }
+    if (c !== countdownLast && c >= 0) countdownLast = c;
+    if (s.songTime >= 0) s.phase = 'playing';
     updateFlashes(dt);
     return;
   }
@@ -203,6 +197,12 @@ export function update(dt) {
     return;
   }
   if (s.gameMode === 'meter' && s.rock <= 0 && !s.settings.noFail && !s.autoplay) {
+    failSong();
+    return;
+  }
+  // Hard rule: 10 misses ends the run (applies in every mode, even No Fail;
+  // autoplay never fails).
+  if (!s.autoplay && s.miss >= 10 && s.phase === 'playing') {
     failSong();
     return;
   }
@@ -348,7 +348,6 @@ function judgeNote(note, t) {
   }
 
   pushJudge(rating, note.lane);
-  audio.playHit(s.combo);
   s.hitFlash = 1;
   if (s.settings.screenShake) s.shake = Math.min(6, s.shake + 3);
   if (callbacks && callbacks.onHit) callbacks.onHit(note.lane, rating);
@@ -363,7 +362,6 @@ function registerMiss(note) {
   s.multiplier = 1;
   s.rock = Math.max(0, s.rock - 7.5);
   pushJudge('miss', note.lane);
-  audio.playMissSound();
   s.missFlash = 1;
   // Game-mode consequence of a miss (docs/02).
   if (s.gameMode === 'classic') {

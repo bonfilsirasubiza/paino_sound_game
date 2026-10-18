@@ -16,8 +16,11 @@ fully offline.
 - **Store art** (`store/*.png`): generated.
 - **Song covers**: generated gradients (see `coverFor`/`coverGrad` in
   `js/ui.js`), no external images.
-- **Board backdrop** (`assets/bg/person.svg`): an original pianist silhouette
-  drawn for this project, drawn faintly behind the lanes while playing.
+- **Board backdrop**: a transparent public-domain treble-clef SVG served from
+  Wikimedia Commons (`Gclef.svg` by WarX, **CC0/PD**, CORS-enabled) is drawn
+  faintly behind the lanes while online; offline it falls back to the bundled
+  CC0 photo `assets/bg/person.jpg` ("Girl in headphones" by Bruce Mars, **CC0
+  1.0**), then to a procedural silhouette.
 - **Mascot ("Ingoma" drum)**: pure CSS/DOM (`js/mascot.js`).
 
 ## Fonts

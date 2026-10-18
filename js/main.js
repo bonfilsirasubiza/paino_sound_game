@@ -27,6 +27,7 @@ const DEFAULT_SETTINGS = {
   noFail: false,
   leftHanded: false,
   theme: 'neon',
+  boardBg: 'default',
   language: 'rw',
   showFPS: false,
   reduceEffects: false,
@@ -61,6 +62,7 @@ function applySettings() {
   audio.setMusicVolume(settings.musicVolume);
   audio.setSfxVolume(settings.sfxVolume);
   render.setTheme(settings.theme);
+  render.setBoardBg(settings.boardBg);
   render.setLeftHanded(settings.leftHanded);
   render.setLanes(settings.laneMode === 'guitar' ? 5 : 4);
   document.body.classList.toggle('theme-rwanda', settings.theme === 'rwanda');
@@ -71,7 +73,7 @@ function applySettings() {
   input.setBindings(settings.bindings);
   input.setStarKey(settings.starKey);
   input.setPauseKey(settings.pauseKey);
-  window.__gapetiBindings = settings.bindings;
+  window.__ishemaBindings = settings.bindings;
 }
 
 async function handleStartGame({ song, difficulty, playlist: pl, index = 0 }) {
@@ -104,10 +106,15 @@ async function handleStartGame({ song, difficulty, playlist: pl, index = 0 }) {
       onPauseRequest: requestPause,
       onHit: (lane, rating) => {
         render.laneHitFx(lane, rating);
+        // judge sound for the player; autoplay runs stay music-only
+        if (!autoplay) audio.playRating(rating, (game.getState() && game.getState().combo) || 0);
         if (settings.reduceEffects) return;
         if (navigator.vibrate) navigator.vibrate(rating === 'perfect' ? [12, 20, 12] : 10);
       },
-      onMiss: (lane) => render.laneMissFx(lane)
+      onMiss: (lane) => {
+        render.laneMissFx(lane);
+        if (!autoplay) audio.playRating('miss');
+      }
     });
     game.startSong(song, difficulty, chart, settings, { autoplay, buffer });
     game.setBufferHandle(buffer);
@@ -236,6 +243,7 @@ async function init() {
   settings = loadSettings();
   const canvas = document.getElementById('gameCanvas');
   render.init(canvas);
+  render.setTouchMode(input.isTouchDevice());
   applySettings();
   appearance.watch();
 
@@ -246,6 +254,7 @@ async function init() {
     saveSettings,
     onLanguageChange: rebuildForLang,
     onThemeChange: (t) => { render.setTheme(t); document.body.classList.toggle('theme-rwanda', t === 'rwanda'); },
+    onBoardBgChange: (v) => { render.setBoardBg(v); },
     startGame: handleStartGame,
     openEditor: openEditorFor,
     openEditorPicker: openEditorPicker,
@@ -290,7 +299,7 @@ async function init() {
   setupPWA();
 
   requestAnimationFrame(mainLoop);
-  window.__gapetiReady = true;
+  window.__ishemaReady = true;
 
   // reveal UI with a fade once the first frame has painted
   requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.add('app-ready')));
@@ -342,7 +351,7 @@ function openEditorPicker() {
 }
 
 window.addEventListener('DOMContentLoaded', init);
-window.__gapeti = {
+window.__ishema = {
   game, library, audio, ui, render, i18n, input, editor, analyzer,
   getSettings: () => settings,
   startGame: handleStartGame

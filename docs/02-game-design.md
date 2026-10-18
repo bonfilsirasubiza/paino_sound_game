@@ -60,7 +60,7 @@ their own audio (MP3/WAV/OGG/M4A/FLAC/AAC/OPUS) and the analyzer auto-charts it.
 ## Debug / automation params
 
 `?autoplay=1`, `&song=0|id`, `&diff=easy|normal|hard|expert`, `&nofail=1`,
-`&speed=1..10`, `&theme=neon|rwanda`, `&lang=en|rw`, `&mode=classic|lives`.
+`&speed=1..10`, `&theme=neon|rwanda|ocean|sunset|violet`, `&lang=en|rw`, `&mode=classic|lives`.
 
 ## Edge cases handled
 

@@ -19,7 +19,8 @@ Main, Library, Import, Editor, Settings, Calibration, How to Play, **Shop**,
 
 ## Theming & cultural identity
 
-- Two themes: **Neon** and **Rwanda** (blue/yellow/green flag palette).
+- Board **color modes**: **Neon**, **Rwanda** (blue/yellow/green flag palette),
+  **Ocean**, **Sunset**, **Violet** (Settings → Color mode).
 - **Imigongo** motifs: a chevron strip on every panel, and diagonal imigongo
   panels behind the highway in the Rwanda theme (pure CSS gradients — zero
   image weight).

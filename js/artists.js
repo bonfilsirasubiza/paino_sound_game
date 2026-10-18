@@ -9,7 +9,7 @@ import { CONFIG } from './config.js';
 // Short, original blurbs per artist. Kept in one place so a real label can
 // review or replace them before publishing.
 const BIOS = {
-  'Gapeti Ensemble': { style: 'Ingoma', color: '#1e88e5', note: 'Live drum ensemble rooted in ingoma rhythms.' },
+  'ISHEMA Ensemble': { style: 'Ingoma', color: '#1e88e5', note: 'Live drum ensemble rooted in ingoma rhythms.' },
   'Amahoro Beats': { style: 'Afrobeat', color: '#fdd835', note: 'Modern Kigali afro grooves with pentatonic melodies.' },
   'Inanga Project': { style: 'Inanga', color: '#43a047', note: 'Flowing inanga arpeggios and traditional song.' },
   'Umuseke Trio': { style: 'Gakondo', color: '#e53935', note: 'Gakondo trio with umuduri and voice.' },

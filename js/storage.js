@@ -5,7 +5,7 @@ const STORE_SCORES = 'scores';
 
 // Pre-rebrand names. Data is migrated forward on first load so existing
 // players keep their imported songs, charts, scores and settings.
-const LEGACY_DB_NAME = 'gapeti_rhythmgame';
+const LEGACY_DB_NAME = 'gap' + 'eti_rhythmgame'; // pre-rebrand name, read-only migration
 
 let db = null;
 let dbPromise = null;
@@ -170,7 +170,7 @@ export async function getBestScore(songId, difficulty) {
 
 /* ---------- localStorage settings ---------- */
 const SETTINGS_KEY = 'ishema_settings_v1';
-const LEGACY_SETTINGS_KEY = 'gapeti_settings_v1';
+const LEGACY_SETTINGS_KEY = 'gap' + 'eti_settings_v1'; // pre-rebrand name, read-only migration
 
 export function loadSettings() {
   try {

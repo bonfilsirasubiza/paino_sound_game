@@ -47,7 +47,7 @@ async function main() {
   await send('Page.navigate', { url: base + '?autoplay=1&song=0&diff=expert&theme=neon' });
   const deadline = Date.now() + 15000;
   while (Date.now() < deadline) {
-    try { const r = await send('Runtime.evaluate', { expression: '!!window.__gapetiReady', returnByValue: true }); if (r.result && r.result.value) break; } catch {}
+    try { const r = await send('Runtime.evaluate', { expression: '!!window.__ishemaReady', returnByValue: true }); if (r.result && r.result.value) break; } catch {}
     await sleep(150);
   }
   await sleep(4000); // let the song get into play phase

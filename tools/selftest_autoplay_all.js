@@ -9,7 +9,7 @@
 //   node tools/headless_test.mjs "http://127.0.0.1:8000/index.html" --wait 5000 \
 //     --eval "import('/tools/selftest_autoplay_all.js').then(m=>m.run())"
 export async function run() {
-  const g = window.__gapeti;
+  const g = window.__ishema;
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await g.audio.unlock();
 

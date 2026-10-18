@@ -141,7 +141,7 @@ async function main() {
   const deadline = Date.now() + Math.max(6000, waitMs);
   while (Date.now() < deadline) {
     try {
-      const r = await send('Runtime.evaluate', { expression: 'typeof window.__gapeti', returnByValue: true });
+      const r = await send('Runtime.evaluate', { expression: 'typeof window.__ishema', returnByValue: true });
       if (r.result && r.result.value === 'object') break;
     } catch {}
     await new Promise((r) => setTimeout(r, 150));

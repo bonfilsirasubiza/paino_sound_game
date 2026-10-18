@@ -65,19 +65,19 @@ const JOBS = [
   { name: 'game-1080x1920',      w: 540,  h: 960, scale: 2, wait: 6500,
     url: base + '?autoplay=1&song=0&diff=normal&theme=rwanda&lang=rw' },
   { name: 'main-1080x1920',      w: 540,  h: 960, scale: 2, wait: 900, url: base + '?theme=rwanda&lang=rw',
-    eval: "window.__gapeti.ui.showScreen('menu-main')" },
+    eval: "window.__ishema.ui.showScreen('menu-main')" },
   { name: 'library-1080x1920',   w: 540,  h: 960, scale: 2, wait: 1200, url: base + '?theme=rwanda&lang=rw',
-    eval: "window.__gapeti.ui.goLibrary()" },
+    eval: "window.__ishema.ui.goLibrary()" },
   { name: 'shop-1080x1920',      w: 540,  h: 960, scale: 2, wait: 900, url: base + '?theme=rwanda&lang=rw',
-    eval: "window.__gapeti.ui.goShop()" },
+    eval: "window.__ishema.ui.goShop()" },
   { name: 'artist-1080x1920',    w: 540,  h: 960, scale: 2, wait: 900, url: base + '?theme=rwanda&lang=rw',
-    eval: "window.__gapeti.ui.goArtist()" },
+    eval: "window.__ishema.ui.goArtist()" },
   { name: 'leaderboard-1080x1920', w: 540, h: 960, scale: 2, wait: 900, url: base + '?theme=rwanda&lang=rw',
-    eval: "window.__gapeti.ui.goLeaderboard()" },
+    eval: "window.__ishema.ui.goLeaderboard()" },
   { name: 'main-en-neon-1080x1920', w: 540, h: 960, scale: 2, wait: 900, url: base + '?theme=neon&lang=en',
-    eval: "window.__gapeti.ui.showScreen('menu-main')" },
+    eval: "window.__ishema.ui.showScreen('menu-main')" },
   { name: 'desktop-main-1280x720', w: 1280, h: 720, scale: 1, wait: 900, url: base + '?theme=rwanda&lang=rw',
-    eval: "window.__gapeti.ui.showScreen('menu-main')" }
+    eval: "window.__ishema.ui.showScreen('menu-main')" }
 ];
 
 async function main() {
@@ -108,7 +108,7 @@ async function main() {
     const deadline = Date.now() + 15000;
     while (Date.now() < deadline) {
       try {
-        const r = await send('Runtime.evaluate', { expression: '!!window.__gapetiReady', returnByValue: true });
+        const r = await send('Runtime.evaluate', { expression: '!!window.__ishemaReady', returnByValue: true });
         if (r.result && r.result.value) break;
       } catch {}
       await sleep(150);

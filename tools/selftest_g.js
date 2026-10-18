@@ -1,7 +1,7 @@
 // Phase G integration test: bulk import, BPM detection, difficulty charts,
 // Rwandan tab, playlist, persistence, invalid-file handling.
 export async function run() {
-  const g = window.__gapeti;
+  const g = window.__ishema;
   const results = [];
   const test = async (name, fn) => {
     try {

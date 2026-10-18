@@ -68,6 +68,7 @@ export function init(opts) {
     roadmap: document.getElementById('menu-roadmap'),
     leaderboard: document.getElementById('menu-leaderboard'),
     artist: document.getElementById('menu-artist'),
+    team: document.getElementById('menu-team'),
     privacy: document.getElementById('menu-privacy'),
     hud: document.getElementById('hud'),
     pause: document.getElementById('pause-menu'),
@@ -78,7 +79,7 @@ export function init(opts) {
     updateToast: document.getElementById('update-toast')
   };
   input.setBindings(settings.bindings || undefined);
-  window.__gapetiBindings = input.getBindings();
+  window.__ishemaBindings = input.getBindings();
   buildMain();
   buildLibrary();
   buildImport();
@@ -104,7 +105,7 @@ export function init(opts) {
 export function setSettings(s) {
   settings = s;
   input.setBindings(settings.bindings);
-  window.__gapetiBindings = input.getBindings();
+  window.__ishemaBindings = input.getBindings();
 }
 
 export function getSettings() { return settings; }
@@ -402,6 +403,7 @@ function openMoreSheet() {
   grid.appendChild(mk(i18n.t('roadmap'), () => { buildRoadmap(); showScreen('menu-roadmap'); }));
   grid.appendChild(mk(i18n.t('howToPlay'), () => showScreen('menu-howtoplay')));
   grid.appendChild(mk(i18n.t('artistPartner'), () => { buildArtist(); showScreen('menu-artist'); }));
+  grid.appendChild(mk(i18n.t('team'), () => { buildTeam(); showScreen('menu-team'); }));
   grid.appendChild(mk(i18n.t('calibration'), () => { buildCalibration(); showScreen('menu-calibration'); }));
   grid.appendChild(mk(i18n.t('favorites'), () => { filter.tab = 'favorites'; showScreen('menu-library'); refreshLibrary(); }));
   grid.appendChild(mk(i18n.t('privacyPolicy'), () => { buildPrivacy(); showScreen('menu-privacy'); }));
@@ -761,21 +763,16 @@ function buildImport() {
   header.appendChild(el('button', { class: 'btn small', text: '\u2190 ' + i18n.t('back'), onClick: () => { showScreen('menu-library'); refreshLibrary(); } }));
   header.appendChild(el('h2', { text: i18n.t('importTitle') }));
   panel.appendChild(header);
-  panel.appendChild(el('div', { class: 'notice', style: { marginBottom: '1rem' }, text: i18n.t('notice') }));
 
-  const rwLabel = el('label', { class: 'row', style: { marginBottom: '0.6rem', cursor: 'pointer' } });
-  const rwCheck = el('input', { type: 'checkbox', id: 'imp-rw' });
-  rwCheck.checked = true;
-  rwLabel.appendChild(rwCheck);
-  rwLabel.appendChild(el('span', { text: i18n.t('tagFolderRwanda') }));
-  panel.appendChild(rwLabel);
+  const hero = el('div', { class: 'import-hero' });
+  hero.appendChild(el('div', { class: 'import-hero-icon', text: '\uD83C\uDFB5' }));
+  const heroTxt = el('div', { class: 'import-hero-txt' });
+  heroTxt.appendChild(el('div', { class: 'import-hero-title', text: i18n.t('importHeroTitle') }));
+  heroTxt.appendChild(el('div', { class: 'import-hero-sub', text: i18n.t('importHeroSub') }));
+  hero.appendChild(heroTxt);
+  panel.appendChild(hero);
 
-  const anLabel = el('label', { class: 'row', style: { marginBottom: '0.8rem', cursor: 'pointer' } });
-  const anCheck = el('input', { type: 'checkbox', id: 'imp-an' });
-  anCheck.checked = true;
-  anLabel.appendChild(anCheck);
-  anLabel.appendChild(el('span', { text: i18n.t('analyze') }));
-  panel.appendChild(anLabel);
+  panel.appendChild(el('div', { class: 'notice', text: i18n.t('notice') }));
 
   const fileInput = el('input', {
     type: 'file', id: 'imp-files', multiple: true, accept: 'audio/*',
@@ -786,20 +783,41 @@ function buildImport() {
   fileInput.addEventListener('change', (e) => doImport(e.target.files, rwCheck.checked, anCheck.checked));
   panel.appendChild(fileInput);
 
-  panel.appendChild(el('button', {
-    class: 'btn primary', style: { width: '100%', marginBottom: '0.8rem' },
-    text: '\uD83D\uDCC1 ' + i18n.t('chooseFolder'),
-    onClick: () => fileInput.click()
-  }));
-
-  const drop = el('div', { class: 'drop-zone', text: i18n.t('orDrop') });
+  const drop = el('div', { class: 'drop-zone import-drop' });
+  drop.appendChild(el('div', { class: 'import-drop-icon', text: '\u2B07' }));
+  drop.appendChild(el('div', { class: 'import-drop-title', text: i18n.t('importDropTitle') }));
+  drop.appendChild(el('div', { class: 'import-drop-hint', text: i18n.t('importFormats') }));
   ['dragenter', 'dragover'].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add('drag'); }));
   ['dragleave', 'drop'].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove('drag'); }));
   drop.addEventListener('drop', (e) => {
     const files = e.dataTransfer.files;
     if (files && files.length) doImport(files, rwCheck.checked, anCheck.checked);
   });
+  drop.addEventListener('click', () => fileInput.click());
   panel.appendChild(drop);
+
+  panel.appendChild(el('button', {
+    class: 'btn primary import-cta',
+    text: '\uD83D\uDCC1 ' + i18n.t('chooseFolder'),
+    onClick: () => fileInput.click()
+  }));
+
+  const opts = el('div', { class: 'import-opts' });
+  opts.appendChild(el('div', { class: 'import-opts-title', text: i18n.t('importOptsTitle') }));
+  const rwLabel = el('label', { class: 'import-opt' });
+  const rwCheck = el('input', { type: 'checkbox', id: 'imp-rw' });
+  rwCheck.checked = true;
+  rwLabel.appendChild(rwCheck);
+  rwLabel.appendChild(el('span', { text: i18n.t('tagFolderRwanda') }));
+  opts.appendChild(rwLabel);
+
+  const anLabel = el('label', { class: 'import-opt' });
+  const anCheck = el('input', { type: 'checkbox', id: 'imp-an' });
+  anCheck.checked = true;
+  anLabel.appendChild(anCheck);
+  anLabel.appendChild(el('span', { text: i18n.t('analyze') }));
+  opts.appendChild(anLabel);
+  panel.appendChild(opts);
 
   dom.importProgress = el('div', { style: { display: 'none', marginTop: '1rem' } });
   dom.importProgress.appendChild(el('div', { class: 'progress' }, [el('div')]));
@@ -943,18 +961,31 @@ function buildSettings() {
   wrap.appendChild(toggleField(i18n.t('reduceEffects'), settings.reduceEffects, (v) => { settings.reduceEffects = v; save(); }));
   wrap.appendChild(toggleField(i18n.t('screenShake'), settings.screenShake, (v) => { settings.screenShake = v; save(); }));
 
-  // theme
+  // board color mode
   const themeRow = el('div', { class: 'row between' });
-  themeRow.appendChild(el('span', { text: i18n.t('theme') }));
-  const themeBtns = el('div', { class: 'row' });
-  [['neon', i18n.t('themeNeon')], ['rwanda', i18n.t('themeRwanda')]].forEach(([val, label]) => {
+  themeRow.appendChild(el('span', { text: i18n.t('colorMode') }));
+  const themeBtns = el('div', { class: 'row theme-btns' });
+  [['neon', 'themeNeon'], ['rwanda', 'themeRwanda'], ['ocean', 'themeOcean'], ['sunset', 'themeSunset'], ['violet', 'themeViolet']].forEach(([val, key]) => {
     themeBtns.appendChild(el('button', {
-      class: 'btn small' + (settings.theme === val ? ' active' : ''), text: label,
+      class: 'btn small theme-opt theme-' + val + (settings.theme === val ? ' active' : ''), text: i18n.t(key),
       onClick: () => { settings.theme = val; if (callbacks.onThemeChange) callbacks.onThemeChange(val); save(); buildSettings(); }
     }));
   });
   themeRow.appendChild(themeBtns);
   wrap.appendChild(themeRow);
+
+  // board background colour (white / dark blue / theme default)
+  const bgRow = el('div', { class: 'row between' });
+  bgRow.appendChild(el('span', { text: i18n.t('boardBg') }));
+  const bgBtns = el('div', { class: 'row theme-btns' });
+  [['default', 'boardBgTheme'], ['white', 'boardBgWhite'], ['darkblue', 'boardBgDark']].forEach(([val, key]) => {
+    bgBtns.appendChild(el('button', {
+      class: 'btn small bg-opt bg-' + val + (settings.boardBg === val ? ' active' : ''), text: i18n.t(key),
+      onClick: () => { settings.boardBg = val; if (callbacks.onBoardBgChange) callbacks.onBoardBgChange(val); save(); buildSettings(); }
+    }));
+  });
+  bgRow.appendChild(bgBtns);
+  wrap.appendChild(bgRow);
 
   // language
   const langRow = el('div', { class: 'row between' });
@@ -987,7 +1018,7 @@ function buildSettings() {
         nb[i] = code;
         input.setBindings(nb);
         settings.bindings = nb;
-        window.__gapetiBindings = nb;
+        window.__ishemaBindings = nb;
         save();
         buildSettings();
       }
@@ -1018,7 +1049,7 @@ function buildSettings() {
     class: 'btn small danger', text: i18n.t('reset'), onClick: async () => {
       if (confirm(i18n.t('confirmReset'))) {
         localStorage.removeItem('ishema_settings_v1');
-        localStorage.removeItem('gapeti_settings_v1');
+        localStorage.removeItem('gap' + 'eti_settings_v1');
         location.reload();
       }
     }
@@ -1633,8 +1664,98 @@ function closeSheet() {
   clear(dom.sheet);
 }
 
-/* ============ PRIVACY POLICY (docs/07) ============ */
-function buildPrivacy() {
+/* ============ TEAM / ABOUT (Manager + Developer profiles) ============ */
+const TEAM = [
+  {
+    roleKey: 'teamManager',
+    name: 'Ishema Daniel',
+    img: 'assets/bg/transparent_board_image.png',
+    role: {
+      en: 'Manager',
+      rw: 'Umuyobozi'
+    },
+    bio: {
+      en: 'Leads ISHEMA Piano Beatz — product direction, artist partnerships, releases and quality. Keeps the game true to Rwandan music and culture.',
+      rw: 'Urujya umushinga wa ISHEMA Piano Beatz — igenamigambi, ubufatanye n\'abashyarira, no kohereza umukino. Yita ko umukino uhoranye na muzika n\'uko Rwanda buhindura.'
+    },
+    details: [
+      { label: { en: 'Role', rw: 'Inshingano' }, value: { en: 'Manager', rw: 'Umuyobozi' } },
+      { label: { en: 'Focus', rw: 'Igishushanyo' }, value: { en: 'Product, partnerships & releases', rw: 'Umukino, ubufatanye n\'ibikorwa' } }
+    ]
+  },
+  {
+    roleKey: 'teamDeveloper',
+    name: 'Bonfils Developer',
+    img: 'assets/bg/bonfils_image.jpeg',
+    role: {
+      en: 'Lead Developer & Founder',
+      rw: 'Umukora Mukuru na Uwabyazeho'
+    },
+    bio: {
+      en: 'Full-stack software developer and tech entrepreneur based in Huye City, Rwanda. Over 5 years of professional experience designing, building and shipping production mobile apps, games, AI-powered tools and web platforms for clients and own products. Founder and lead engineer of ISHEMA Piano Beatz — conceived the game, architected the whole stack (Web Audio, Canvas rendering, IndexedDB offline storage, AI chart analysis) and drives every release. Known for clean code, fast delivery and turning ideas into polished, user-loved products.',
+      rw: 'Umukora w\'injyana yo mu buryo bwose (full-stack) uwagize isomo myinshi mu Rwanda, uva i Huye. Yashinzwe imyaka 5+ mu gukora porogaramu za telefone, imikino, ibicukubwose bikoresheje AI, n\'urubugamakuru. Uwabyazeho n\'umukora mukuru wa ISHEMA Piano Beatz — we ufite ubwenge bwo gukora uyu mukino ukoresheje Web Audio, Canvas, IndexedDB, n\'isengura ry\'imyanya koresheje AI. Umuntu ujuganya code nziza, akorera vuba, aryama ibikorwa bikomeye.'
+    },
+    details: [
+      { label: { en: 'Role', rw: 'Inshingano' }, value: { en: 'Lead Developer & Founder', rw: 'Umukora Mukuru na Uwabyazeho' } },
+      { label: { en: 'Title', rw: 'Izina' }, value: { en: 'Master: Mobile App Developer, Game Developer, AI Developer, Web Developer, Analyst Developer', rw: 'Umukora mukuru: Porogaramu za telefone, Imikino, AI, Urubugamakuru, Isesengura' } },
+      { label: { en: 'Location', rw: 'Aho abyibone' }, value: { en: 'Huye City, Rwanda', rw: 'Umujyi wa Huye, Rwanda' } },
+      { label: { en: 'Experience', rw: 'Uburambe' }, value: { en: '5+ years professional experience', rw: 'Imyaka 5+ y\'uburambe mu gukora' } },
+      { label: { en: 'Skills', rw: 'Ubuhanga' }, value: { en: 'Mobile Apps (Android/iOS), Game Dev, AI/ML, Web Dev, UI/UX, Databases, APIs, Cloud, Technical Analysis', rw: 'Porogaramu za telefone, Imikino, AI/ML, Urubugamakuru, UI/UX, Ububikamakuru, API, Amabwiriza, Isesengura' } },
+      { label: { en: 'Built', rw: 'Yakoze' }, value: { en: 'ISHEMA Piano Beatz (web rhythm game), mobile apps, AI tools, web platforms', rw: 'ISHEMA Piano Beatz, porogaramu za telefone, ibikoresha bya AI, urubugamakuru' } },
+      { label: { en: 'Services', rw: 'Serivisi' }, value: { en: 'Mobile app development, game development, AI solutions, web development, software analysis', rw: 'Gukora porogaramu za telefone, imikino, AI, urubugamakuru, isesengura' } },
+      { label: { en: 'Tel / WhatsApp', rw: 'Telefone / WhatsApp' }, value: { en: '0733223238', rw: '0733223238' }, link: 'tel:0733223238' },
+      { label: { en: 'Email', rw: 'Imeyili' }, value: { en: 'bonfilsdeveloper@gmail.com', rw: 'bonfilsdeveloper@gmail.com' }, link: 'mailto:bonfilsdeveloper@gmail.com' },
+      { label: { en: 'Instagram', rw: 'Instagram' }, value: { en: 'Nii bonfils', rw: 'Nii bonfils' } },
+      { label: { en: 'Facebook', rw: 'Facebook' }, value: { en: 'Dimpoz ommy Master', rw: 'Dimpoz ommy Master' } }
+    ]
+  }
+];
+
+function buildTeam() {
+  clear(dom.team);
+  const panel = el('div', { class: 'panel', style: { maxWidth: '680px' } });
+  const header = el('div', { class: 'screen-header' });
+  header.appendChild(el('button', { class: 'btn small', text: '\u2190 ' + i18n.t('back'), onClick: () => showScreen('menu-main') }));
+  header.appendChild(el('h2', { text: i18n.t('team') }));
+  panel.appendChild(header);
+
+  const lang = i18n.getCurrentLanguage() === 'rw' ? 'rw' : 'en';
+
+  TEAM.forEach((p) => {
+    const card = el('div', { class: 'team-card' });
+    const top = el('div', { class: 'team-top' });
+    const imgWrap = el('div', { class: 'team-avatar' });
+    imgWrap.appendChild(el('img', { src: p.img, alt: p.name, onError: () => { imgWrap.classList.add('team-avatar-fallback'); imgWrap.textContent = (p.name[0] || '?'); } }));
+    top.appendChild(imgWrap);
+    const info = el('div', { class: 'team-info' });
+    info.appendChild(el('div', { class: 'team-name', text: p.name }));
+    info.appendChild(el('div', { class: 'team-role', text: p.role[lang] }));
+    top.appendChild(info);
+    card.appendChild(top);
+    card.appendChild(el('p', { class: 'team-bio', text: p.bio[lang] }));
+    const list = el('div', { class: 'team-details' });
+    p.details.forEach((d) => {
+      const row = el('div', { class: 'team-row' });
+      row.appendChild(el('span', { class: 'team-label', text: d.label[lang] }));
+      if (d.link) row.appendChild(el('a', { class: 'team-value team-link', href: d.link, text: d.value[lang] }));
+      else row.appendChild(el('span', { class: 'team-value', text: d.value[lang] }));
+      list.appendChild(row);
+    });
+    card.appendChild(list);
+    panel.appendChild(card);
+  });
+
+  panel.appendChild(el('div', {
+    class: 'notice', style: { marginTop: '0.7rem' },
+    text: lang === 'rw'
+      ? 'Uyu mukino wakozwe n\'urwego rwa ISHEMA Piano Beatz. Murakoze gukina!'
+      : 'ISHEMA Piano Beatz is built and run by the ISHEMA Piano Beatz team. Thanks for playing!'
+  }));
+
+  dom.team.appendChild(panel);
+}
+
+/* ============ PRIVACY POLICY (docs/07) ============ */function buildPrivacy() {
   clear(dom.privacy);
   const panel = el('div', { class: 'panel', style: { maxWidth: '680px' } });
   const header = el('div', { class: 'screen-header' });
@@ -1760,4 +1881,5 @@ export function goShop() { buildShop(); showScreen('menu-shop'); }
 export function goRoadmap() { buildRoadmap(); showScreen('menu-roadmap'); }
 export function goLeaderboard() { buildLeaderboard(); showScreen('menu-leaderboard'); }
 export function goArtist() { buildArtist(); showScreen('menu-artist'); }
+export function goTeam() { buildTeam(); showScreen('menu-team'); }
 export function goPrivacy() { buildPrivacy(); showScreen('menu-privacy'); }

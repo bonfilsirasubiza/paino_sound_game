@@ -53,22 +53,22 @@ async function waitForEndpoint() {
 }
 
 const MOODS = ['nezerewe', 'ituje', 'imbaraga', 'nitonze', 'mbabaye'];
-const screen = (s) => `window.__gapeti.ui.${s}()`;
+const screen = (s) => `window.__ishema.ui.${s}()`;
 
 const JOBS = [];
 for (const look of ['ijoro', 'umucyo']) {
   for (const lang of ['rw', 'en']) {
     JOBS.push({ name: `home-${look}-${lang}-540x960`, w: 540, h: 960, scale: 2, wait: 900,
-      url: base + `?appearance=${look}&lang=${lang}`, eval: "window.__gapeti.ui.showScreen('menu-main')" });
+      url: base + `?appearance=${look}&lang=${lang}`, eval: "window.__ishema.ui.showScreen('menu-main')" });
   }
   JOBS.push({ name: `library-${look}-rw-540x960`, w: 540, h: 960, scale: 2, wait: 1200,
     url: base + `?appearance=${look}&lang=rw`, eval: screen('goLibrary') });
 }
 JOBS.push({ name: 'home-ijoro-rw-1280x720', w: 1280, h: 720, scale: 1, wait: 900,
-  url: base + '?appearance=ijoro&lang=rw', eval: "window.__gapeti.ui.showScreen('menu-main')" });
+  url: base + '?appearance=ijoro&lang=rw', eval: "window.__ishema.ui.showScreen('menu-main')" });
 for (const m of MOODS) {
   JOBS.push({ name: `home-mood-${m}-540x960`, w: 540, h: 960, scale: 2, wait: 900,
-    url: base + `?appearance=ijoro&lang=rw&mood=${m}`, eval: "window.__gapeti.ui.showScreen('menu-main')" });
+    url: base + `?appearance=ijoro&lang=rw&mood=${m}`, eval: "window.__ishema.ui.showScreen('menu-main')" });
 }
 JOBS.push({ name: 'board-ijoro-rw-540x960', w: 540, h: 960, scale: 2, wait: 6500,
   url: base + '?autoplay=1&song=0&diff=normal&appearance=ijoro&lang=rw' });
@@ -98,7 +98,7 @@ async function main() {
     await send('Page.navigate', { url: job.url });
     const deadline = Date.now() + 15000;
     while (Date.now() < deadline) {
-      try { const r = await send('Runtime.evaluate', { expression: '!!window.__gapetiReady', returnByValue: true }); if (r.result && r.result.value) break; } catch {}
+      try { const r = await send('Runtime.evaluate', { expression: '!!window.__ishemaReady', returnByValue: true }); if (r.result && r.result.value) break; } catch {}
       await sleep(150);
     }
     await sleep(job.wait);

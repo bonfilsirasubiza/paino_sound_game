@@ -8,7 +8,7 @@
 export const CONFIG = {
   appId: 'ishema-piano-beatz',
   appName: 'ISHEMA Piano Beatz',
-  version: '1.3.0',
+  version: '1.4.0',
 
   // --- Artist partnership -------------------------------------------------
   // PLACEHOLDER: real artists / rights holders write to this address to have
@@ -44,11 +44,17 @@ export const CONFIG = {
   },
 
   // --- Board scenery ------------------------------------------------------
-  // A soft person silhouette drawn behind the lanes while playing. Bundled
-  // locally (no network) and drawn to a canvas; if it fails to load we fall
-  // back to a procedurally drawn silhouette so the board still looks alive.
-  boardBgImage: 'assets/bg/person.svg',
-  boardBgOpacity: 0.16,
+  // A transparent PNG drawn behind the lanes while playing (local, offline).
+  // A faint online SVG accent is drawn on top of it when the network allows;
+  // if either fails the board still renders with a procedural silhouette.
+  // Local: assets/bg/transparent_board_image.png (project art).
+  // Online accent: "Gclef.svg" by WarX, public domain (Wikimedia Commons), CORS OK.
+  // Old fallback photo: "Girl in headphones (cropped)" by Bruce Mars, CC0 1.0.
+  boardBgImage: 'assets/bg/transparent_board_image.png',
+  boardBgImageOld: 'assets/bg/person.jpg',
+  boardBgImageWeb: 'https://upload.wikimedia.org/wikipedia/commons/c/ce/Gclef.svg',
+  boardBgOpacity: 0.32,
+  allowBoardBgNetwork: true,
 
   // --- Network ------------------------------------------------------------
   // The game must never call the network at runtime. Kept false and asserted

@@ -1,7 +1,7 @@
 // Runs chart validation across every demo song and every difficulty.
 // Loaded in-page via: import('/tools/validate_all.js').then(m => m.run())
 export async function run() {
-  const g = window.__gapeti;
+  const g = window.__ishema;
   const { validateCharts } = await import('/js/validate.js');
   const songs = g.library.demoSongs();
   const rows = [];

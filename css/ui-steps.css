@@ -573,3 +573,190 @@ body.reduce-fx .skeleton { animation: none; }
 .mood-opt.active { border-color: var(--mood-strong, var(--mood)); box-shadow: 0 0 0 2px var(--mood-strong, var(--mood)); }
 .lb-rank { color: var(--accent-strong, var(--accent)); }
 .email-link { color: var(--accent-strong, var(--accent)); }
+
+/* ===========================================================================
+   IMPORT ("Kuzana Umuziki") — designed container
+   =========================================================================== */
+.import-hero {
+  display: flex; align-items: center; gap: 0.9rem;
+  padding: 0.9rem 1rem; margin-bottom: 0.8rem;
+  border-radius: var(--radius);
+  border: 1px solid var(--card-brd);
+  background: var(--card-bg);
+}
+.import-hero-icon {
+  flex: none; width: 52px; height: 52px; border-radius: 16px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 28px;
+  background: color-mix(in srgb, var(--accent-strong, var(--accent)) 22%, transparent);
+  box-shadow: inset 0 0 0 1px var(--surface-brd);
+}
+.import-hero-title { font-family: var(--font-head); font-weight: 700; font-size: var(--fs-title); }
+.import-hero-sub { color: var(--ink-dim); font-size: var(--fs-small); margin-top: 0.15rem; }
+
+.import-drop {
+  margin-top: 0.8rem;
+  display: flex; flex-direction: column; align-items: center; gap: 0.35rem;
+  padding: 1.6rem 1rem;
+  cursor: pointer;
+  border-radius: var(--radius);
+  border: 2px dashed var(--card-brd);
+  background: var(--card-bg);
+  transition: border-color 0.15s, background 0.15s, transform 0.15s;
+}
+.import-drop:hover, .import-drop:focus-visible { border-color: var(--accent-strong, var(--accent)); transform: translateY(-1px); }
+.import-drop.drag { border-color: var(--accent-strong, var(--accent)); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.import-drop-icon {
+  font-size: 34px; line-height: 1; width: 60px; height: 60px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  background: color-mix(in srgb, var(--accent-strong, var(--accent)) 18%, transparent);
+}
+.import-drop-title { font-weight: 700; font-family: var(--font-head); font-size: var(--fs-body); }
+.import-drop-hint { color: var(--ink-dim); font-size: var(--fs-caption); letter-spacing: 0.04em; }
+
+.import-cta { width: 100%; margin-top: 0.8rem; }
+
+.import-opts {
+  margin-top: 0.9rem; padding: 0.7rem 0.9rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--surface-brd);
+  background: var(--surface);
+}
+.import-opts-title {
+  font-size: var(--fs-caption); text-transform: uppercase; letter-spacing: 0.08em;
+  color: var(--ink-faint); font-weight: 700; margin-bottom: 0.5rem;
+}
+.import-opt {
+  display: flex; align-items: center; gap: 0.6rem;
+  padding: 0.5rem 0.35rem; cursor: pointer; border-radius: 10px;
+  font-size: var(--fs-body);
+}
+.import-opt:hover { background: var(--surface-2); }
+.import-opt input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--accent-strong, var(--accent)); }
+
+/* ===========================================================================
+   PIANO BEATZ — strong, unmistakable treatment for every card container
+   =========================================================================== */
+.icard, .scard, .featured-card, .center-card, .pack-card, .import-hero {
+  position: relative;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    inset 0 -1px 0 color-mix(in srgb, var(--accent) 30%, transparent),
+    0 10px 26px rgba(10, 8, 30, 0.26);
+}
+.icard:hover, .icard:focus-visible,
+.scard:hover, .scard:focus-visible,
+.featured-card:hover, .featured-card:focus-visible {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    inset 0 -2px 0 color-mix(in srgb, var(--accent-strong, var(--accent)) 70%, transparent),
+    0 18px 40px rgba(var(--accent-rgb, 138, 123, 242), 0.32);
+}
+.scard.selected {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 0 0 2px var(--song, var(--accent)), 0 14px 32px rgba(0, 0, 0, 0.32);
+}
+/* mini piano-key strip along the bottom edge of every card */
+.icard::after, .scard::after, .featured-card::after,
+.center-card::after, .pack-card::after, .import-hero::after {
+  content: '';
+  position: absolute;
+  left: 8px; right: 8px; bottom: 0;
+  height: 7px;
+  border-radius: 5px 5px 0 0;
+  background:
+    repeating-linear-gradient(90deg,
+      color-mix(in srgb, var(--ink) 75%, transparent) 0 3px,
+      transparent 3px 8px);
+  box-shadow:
+    inset 0 2px 0 color-mix(in srgb, var(--accent) 55%, transparent),
+    0 0 8px color-mix(in srgb, var(--accent) 45%, transparent);
+  opacity: 0.4;
+  pointer-events: none;
+}
+.center-card::after, .pack-card::after { height: 8px; opacity: 0.5; }
+body.reduce-fx .icard::after, body.reduce-fx .scard::after,
+body.reduce-fx .featured-card::after, body.reduce-fx .center-card::after,
+body.reduce-fx .pack-card::after, body.reduce-fx .import-hero::after {
+  box-shadow: inset 0 2px 0 color-mix(in srgb, var(--accent) 55%, transparent);
+}
+
+/* Settings → Color mode buttons (Neon / Rwanda / Ocean / Sunset / Violet) */
+.theme-btns { flex-wrap: wrap; justify-content: flex-end; gap: 0.35rem; }
+.theme-opt {
+  position: relative; padding-left: 1.55rem !important;
+  border-color: var(--surface-brd) !important;
+}
+.theme-opt::before {
+  content: ''; position: absolute; left: 0.5rem; top: 50%;
+  width: 10px; height: 10px; border-radius: 50%;
+  transform: translateY(-50%);
+  background: var(--swatch, var(--accent));
+  box-shadow: 0 0 7px var(--swatch, var(--accent));
+}
+.theme-opt.theme-neon   { --swatch: #06b6d4; }
+.theme-opt.theme-rwanda { --swatch: #f9e300; }
+.theme-opt.theme-ocean  { --swatch: #0ea5e9; }
+.theme-opt.theme-sunset { --swatch: #f97316; }
+.theme-opt.theme-violet { --swatch: #a855f7; }
+.theme-opt.active { border-color: var(--swatch, var(--accent)) !important; box-shadow: 0 0 0 2px color-mix(in srgb, var(--swatch, var(--accent)) 55%, transparent); }
+
+/* Settings → Board background (Theme / White / Dark blue) */
+.bg-opt.theme-opt::before { box-shadow: none; }
+.bg-opt.bg-default   { --swatch: var(--accent); }
+.bg-opt.bg-white     { --swatch: #f6f8ff; border: 1px solid #c9d2e8 !important; }
+.bg-opt.bg-darkblue  { --swatch: #07204f; border: 1px solid #07204f !important; }
+
+/* ===========================================================================
+   TEAM / ABOUT — manager + developer profile cards
+   =========================================================================== */
+.team-card {
+  position: relative; overflow: hidden;
+  border-radius: var(--radius); border: 1px solid var(--card-brd);
+  background: var(--card-bg); padding: 1rem; margin-bottom: 0.8rem;
+  box-shadow: 0 10px 26px rgba(10, 8, 30, 0.26), inset 0 1px 0 rgba(255,255,255,0.08);
+}
+.team-card::after {
+  content: '';
+  position: absolute; left: 8px; right: 8px; bottom: 0;
+  height: 7px; border-radius: 5px 5px 0 0;
+  background: repeating-linear-gradient(90deg,
+    color-mix(in srgb, var(--ink) 75%, transparent) 0 3px,
+    transparent 3px 8px);
+  box-shadow: inset 0 2px 0 color-mix(in srgb, var(--accent) 55%, transparent),
+    0 0 8px color-mix(in srgb, var(--accent) 45%, transparent);
+  opacity: 0.4; pointer-events: none;
+}
+.team-top { display: flex; gap: 0.9rem; align-items: center; margin-bottom: 0.6rem; }
+.team-avatar {
+  flex: 0 0 auto; width: 74px; height: 74px; border-radius: 50%;
+  overflow: hidden; display: grid; place-items: center;
+  font-size: 1.8rem; font-weight: 900; color: #fff;
+  background: linear-gradient(135deg, var(--accent-strong, var(--accent)), #8a7bf2);
+  box-shadow: 0 8px 20px rgba(var(--accent-rgb, 138,123,242), 0.4);
+  border: 2px solid color-mix(in srgb, var(--accent) 65%, transparent);
+}
+.team-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.team-avatar-fallback img { display: none; }
+.team-info { min-width: 0; flex: 1; }
+.team-name { font-size: var(--fs-title); font-weight: 800; }
+.team-role {
+  display: inline-block; margin-top: 0.2rem;
+  font-size: var(--fs-caption); font-weight: 700;
+  color: var(--accent-strong, var(--accent));
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  border-radius: 999px; padding: 0.12rem 0.6rem;
+}
+.team-bio { font-size: var(--fs-small); color: var(--ink-dim); line-height: 1.5; margin: 0 0 0.6rem; }
+.team-details { display: flex; flex-direction: column; gap: 0.35rem; }
+.team-row {
+  display: flex; justify-content: space-between; gap: 0.8rem; align-items: baseline;
+  padding: 0.35rem 0; border-top: 1px solid var(--surface-brd);
+  font-size: var(--fs-small);
+}
+.team-label { color: var(--ink-faint); font-weight: 700; flex: 0 0 auto; }
+.team-value { text-align: right; min-width: 0; word-break: break-word; color: var(--ink); }
+.team-link { color: var(--accent-strong, var(--accent)); text-decoration: none; font-weight: 700; }
+.team-link:hover, .team-link:focus-visible { text-decoration: underline; }
+

@@ -1,7 +1,7 @@
 // Full-play autoplay verification on the 3 demo songs.
 // Autoplay must hit every note: expect 0 misses and S grade.
 export async function run() {
-  const g = window.__gapeti;
+  const g = window.__ishema;
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await g.audio.unlock();
 

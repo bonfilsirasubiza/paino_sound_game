@@ -17,10 +17,10 @@ third-party SDK.
 
 > **Rebrand migration.** Renaming the app to *ISHEMA Piano Beatz* changed the
 > local storage and IndexedDB key names. On first load the app copies any data
-> found under the previous keys (`injyana_progress_v1`, `injyana_analytics_v1`,
-> `gapeti_settings_v1`, IndexedDB `gapeti_rhythmgame`) into the new keys, so
-> existing players keep their coins, unlocks, songs and scores. The migration is
-> best-effort and never blocks startup.
+> found under the previous pre-rebrand keys (the earlier *Injyana Tiles* and
+> original-prototype key names, kept in code as split strings only) into the new
+> keys, so existing players keep their coins, unlocks, songs and scores. The
+> migration is best-effort and never blocks startup.
 
 ## Network
 

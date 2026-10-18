@@ -16,7 +16,7 @@ Everything (library, charts, tags, scores, coins) is stored locally in your brow
 ## Quick start
 
 ```bash
-cd C:\Users\kevine\Documents\Gapeti_sound_game
+cd <project-folder>   # e.g. your local clone of this repo
 py -3 -m http.server 8000
 ```
 
@@ -194,7 +194,7 @@ Note timing is derived from the audio clock (`AudioContext.currentTime`), never 
 - **Game mode**: **Ubuzima (3 lives)** or **Classic (1 miss)**.
 - Note speed 1–10, Music / SFX volume, Audio & Calibration offset.
 - Key bindings (remap all 5 lanes + Star Power + Pause).
-- Left-handed mode, theme (**Neon** / **Rwanda**), language (**English** / **Kinyarwanda**).
+- Left-handed mode, board **Color mode** (**Neon** / **Rwanda** / **Ocean** / **Sunset** / **Violet**), language (**English** / **Kinyarwanda**).
 - **Player name**, **referral code** (copy), **redeem code** entry.
 - Toggles: No Fail, Show FPS, Reduce Effects, Screen Shake, Shuffle, Repeat.
 
@@ -221,7 +221,7 @@ Append to the URL (useful for testing):
 | `&mode=lives` | Game mode: `lives` (Ubuzima, 3 hearts) or `classic` (1 miss). |
 | `&nofail=1` | Disable failing. |
 | `&speed=5` | Note speed 1–10. |
-| `&theme=rwanda` | Theme (`neon|rwanda`). |
+| `&theme=rwanda` | Board color mode (`neon|rwanda|ocean|sunset|violet`). |
 | `&lang=rw` | Language (`en|rw`). |
 
 Example: `http://localhost:8000/?autoplay=1&song=0&diff=expert&theme=neon`
@@ -286,7 +286,7 @@ tools/
   check_home_noscroll.mjs   assert Home fits without scrolling at 5 viewports
   perf_check.mjs      FPS probe under CPU throttling (best-effort)
 assets/fonts/         vendored OFL fonts (Outfit, Inter, Atkinson Hyperlegible)
-assets/bg/            original board backdrop art (person.svg silhouette)
+assets/bg/            board backdrop fallback art (person.jpg, CC0)
 songs/
   index.json          optional scanned-file index
   rwanda/             drop your own music here
