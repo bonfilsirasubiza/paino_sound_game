@@ -68,6 +68,7 @@ see `docs/02-game-design.md` and `TRACEABILITY.md`.)
 - **Play All** — plays the current filtered list as a playlist (shuffle / repeat in Settings, auto-next after results).
 - **Shop** — spend coins on packs, **Remove Ads** and unlocks (see *Coins & Shop*).
 - **Leaderboard** — your local high scores per song/difficulty.
+- **Achievements / Daily Reward / Stats** — local progression, a 7-day claim calendar and play statistics.
 - **Artist Partner** — spotlight Rwandan artists and how to get featured.
 - **Import** — import a folder or drag & drop files.
 - **Editor** — build or fix charts.
@@ -309,34 +310,39 @@ docs/                 01–07: vision, design, UX/UI, artist, monetization, grow
 | `docs/06-growth-and-release.md` | Referrals, retention, release/store checklist |
 | `docs/07-privacy-and-compliance.md` | Data handling, minors, store compliance |
 | `TRACEABILITY.md` | Plan → implementation mapping + intentional deviations |
+| `UI_INVENTORY.md` | 41-state UI inventory with before/after screenshot manifests |
 | `NEEDS_REVIEW_RW.md` | Kinyarwanda strings flagged for native proof-read |
 | `PRIVACY_POLICY.md` / `DEPLOY.md` / `ARTIST_AGREEMENT_CHECKLIST.md` | Publishable policies & runbooks |
 | `store/store-listing.md` | Store description, keywords, screenshots plan |
 
 ## Testing
 
-A dependency-free headless harness drives a real Chrome/Edge and reports console errors:
+Run the complete dependency-free verification suite (starts a local server if needed):
 
 ```bash
-# Core self-tests (18 checks)
-node tools/headless_test.mjs "http://127.0.0.1:8000/index.html" --wait 5000 \
-  --eval "import('/tools/selftest.js').then(m=>m.run())"
-
-# Phase G integration (9 checks)
-node tools/headless_test.mjs "http://127.0.0.1:8000/index.html" --wait 5000 \
-  --eval "import('/tools/selftest_g.js').then(m=>m.run())"
-
-# Chart validation
-node tools/validate_charts.mjs "http://127.0.0.1:8000/index.html"
-
-# Autoplay every song x difficulty (60 runs)
-node tools/selftest_autoplay_all.js "http://127.0.0.1:8000/index.html"
-
-# Offline / no external requests
-node tools/selftest_net.js "http://127.0.0.1:8000/index.html"
+node tools/run_all.mjs
 ```
 
-Exit code `0` = no console errors. See `FINAL_REPORT.md` for the latest full verification log.
+It checks token safety, contrast, precache, en/rw parity, chart validity, the 24-check in-page
+self-test, 60-run autoplay, network/offline behavior, Home no-scroll, no-page-scroll for 15 shelled
+states, and visual regression deltas. Individual tools can still be run directly:
+
+```bash
+node tools/headless_test.mjs "http://127.0.0.1:8000/index.html" --wait 8000 \
+  --eval "import('/tools/selftest.js').then(m=>m.run())"
+node tools/headless_test.mjs "http://127.0.0.1:8000/index.html" --wait 8000 \
+  --eval "import('/tools/selftest_g.js').then(m=>m.run())"
+node tools/headless_test.mjs "http://127.0.0.1:8000/index.html" --wait 8000 \
+  --eval "import('/tools/validate_all.js').then(m=>m.run())"
+node tools/headless_test.mjs "http://127.0.0.1:8000/index.html" --wait 8000 \
+  --eval "import('/tools/selftest_autoplay_all.js').then(m=>m.run())"
+node tools/headless_test.mjs "http://127.0.0.1:8000/index.html" --wait 8000 \
+  --eval "import('/tools/selftest_net.js').then(m=>m.run())"
+node tools/check_no_page_scroll.mjs "http://127.0.0.1:8000/index.html"
+node tools/visual_check.mjs --url "http://127.0.0.1:8000/index.html"
+```
+
+`run_all.mjs` exits non-zero on any failed check. See `FINAL_REPORT.md` for the UI overhaul evidence.
 
 ## Legal & licensing
 

@@ -15,8 +15,6 @@ const PRECACHE = [
   './assets/fonts/atkinson-latin-400.woff2',
   './assets/fonts/atkinson-latin-700.woff2',
   './assets/bg/person.jpg',
-  './assets/bg/transparent_board_image.png',
-  './assets/bg/bonfils_image.jpeg',
   './js/config.js',
   './js/ui-config.js',
   './js/utils.js',

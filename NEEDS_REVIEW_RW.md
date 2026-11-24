@@ -39,6 +39,16 @@ Wording to confirm: **"Nitonze"** (focused), **"Mbabaye"** (down/low), **"Imbara
 (energetic), **"Ituje"** (calm), **"Nezerewe"** (happy) as mood labels; and
 **"Utegereje" / "Ifite"** for the artist attach-file chips. **[NEEDS REVIEW]**
 
+### UI overhaul round (v1.9.4)
+
+New shell, progression and feedback keys also need native proof-reading:
+`moreSheet, creditsSheet, achievements, dailyReward, stats, statsOverview,
+runsCompleted, daysPlayed, topScore, getReady, dayStreak,
+claimReward, alreadyClaimed, rewardReceived, achievementFirstRun,
+achievementTenRuns, achievementThreeDays, achievementSevenDays,
+achievementLevelFive, achievementRich`. Confirm tone, spelling, naturalness and
+that reward/achievement names read like game UI rather than literal translations.
+
 ### Specific wording questions
 
 - **"ISHEMA Piano Beatz"** as a title — confirm the brand reads well in

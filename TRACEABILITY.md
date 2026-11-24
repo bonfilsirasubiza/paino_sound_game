@@ -80,17 +80,32 @@ row is verifiable by opening the cited file.
 | Requirement | Status | Where |
 | --- | --- | --- |
 | Home / Isomero / board redesign | ✅/🟡 | `js/ui.js` `buildMain`/`buildLibrary`; board in `js/render.js` |
-| No-scroll Home at 5 viewports | ✅ | `css/ui-steps.css`, `tools/check_home_noscroll.mjs` |
-| Global type scale + offline fonts | ✅ | `css/fonts.css`, `assets/fonts/*`, `css/ui-steps.css` |
+| No-scroll Home at 5 viewports | ✅ | `css/ishema-ui.css`, `tools/check_home_noscroll.mjs` |
+| Global type scale + offline fonts | ✅ | `assets/fonts/*`, `css/ishema-ui.css` |
 | Ijoro/Umucyo + 8 accents + a11y options | ✅ | `js/appearance.js`, `js/ui.js` `buildAppearancePanel` |
 | WCAG AA contrast for every theme/accent/mood | ✅ | `js/contrast.js`, `tools/check_contrast.mjs` |
 | Player mood from choice + gameplay only | ✅ | `js/emotion.js`, `js/progress.js`, privacy text |
 | Board travel-time spec (2.6/2.2/1.9/1.6 s; speed 1–5) | ✅ | `js/render.js` `travelTimeFor`, `js/main.js` |
-| Compact Home center-card + white/violet card theme | ✅ | `css/ui-steps.css` (`--card-bg`/`--card-fill`), `js/ui.js` `buildMain` |
-| Per-card emotion + entrance/idle animations | ✅ | `js/ui/card.js` `createCard`, `js/ui.js` home grid moods, `css/ui-steps.css` `cardemote` |
-| Board backdrop person silhouette (offline) | ✅ | `assets/bg/person.svg`, `js/config.js` `boardBgImage`, `js/render.js` `drawBoardBackdrop` |
+| Compact Home center-card + white/violet card theme | ✅ | `css/ishema-ui.css` (`--card-bg`/`--card-fill`), `js/ui.js` `buildMain` |
+| Per-card emotion + entrance/idle animations | ✅ | `js/ui/card.js` `createCard`, `js/ui.js` home grid moods, `css/ishema-ui.css` `cardemote` |
+| Board backdrop person image (offline) | ✅ | `assets/bg/person.jpg`, `js/config.js` `boardBgImage`, `js/render.js` `drawBoardBackdrop` |
 | Board "slapper" mallet synced to hits | ✅ | `js/render.js` `drawSlapper` + `laneHitFx` |
 | UI-steps screenshots | ✅ | `screenshots/ui-steps/`, `tools/screenshots_ui_steps.mjs` |
+
+## UI overhaul U0–U6 (v1.9.4)
+
+| Requirement | Status | Where |
+| --- | --- | --- |
+| 41-state inventory + before/after captures | ✅ | `UI_INVENTORY.md`, `screenshots/all-before/`, `screenshots/all-after/`, `tools/capture_all.mjs` |
+| Central tokens, safe-area shell insets, token guard | ✅ | `css/tokens.css`, `js/tokens.js`, `tools/gen_tokens.mjs`, `tools/check_tokens.mjs`, `css/ishema-ui.css` |
+| Localized shared top bar + 5-item bottom nav | ✅ | `js/ui.js` `buildShell`/`syncShell`/`SHELL_TITLES`, `js/i18n.js` |
+| Shell-safe no-page-scroll across 15 states × 5 sizes | ✅ | `tools/check_no_page_scroll.mjs`, `tools/check_home_noscroll.mjs` |
+| One-tile sequential gameplay preserved | ✅ | `js/game.js`, `js/render.js`, `tools/selftest_autoplay_all.js` |
+| Countdown ring, pause speed, win/fail results | ✅ | `js/render.js` `drawCountdown`, `js/ui.js`, `css/ishema-ui.css` |
+| Achievements, 7-day daily reward, stats screens | ✅ | `js/ui.js` `buildAchievements`/`buildDailyReward`/`buildStats`, `js/progress.js` |
+| en/rw parity, contrast, precache and offline audit | ✅ | `tools/check_i18n.mjs`, `tools/check_contrast.mjs`, `tools/check_precache.mjs`, `tools/selftest_net.js` |
+| Repeatable full verification runner | ✅ | `tools/run_all.mjs`, `FINAL_REPORT.md` §10 |
+| Licensed media only | ✅ | `songs/credits.json`, `CREDITS.md`, `tools/check_release.py` (fail/pass proven) |
 
 ## Known deviations / gaps
 

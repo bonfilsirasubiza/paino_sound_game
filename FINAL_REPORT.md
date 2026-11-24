@@ -236,13 +236,13 @@ Inzobere 1.6 s; Speed 1–5 default **2**, 1.3× either way; tempo surge clamped
 - **Per-card emotion + animation**: Home icon cards and Isomero song cards carry `data-mood` → a mood-tinted
   border, a breathing `cardemote` glow, an animated mood dot, plus the existing staggered `cardin` entrance.
   Disabled under reduce-motion / `prefers-reduced-motion`.
-- **Board backdrop** (`assets/bg/person.svg`, original art): a faint pianist silhouette drawn behind the
-  lanes with a violet wash. Configurable via `CONFIG.boardBgImage`/`boardBgOpacity`; falls back to a
-  procedural silhouette if the image is unavailable. Fully offline (SVG is precached).
+- **Board backdrop** (`assets/bg/person.jpg`, CC0): a faint photo drawn behind the lanes with a
+  violet wash. Configurable via `CONFIG.boardBgImage`/`boardBgOpacity`; falls back to a procedural
+  silhouette if the image is unavailable. Fully offline (photo is precached).
 - **"Slapper" mallet** (`js/render.js` `drawSlapper`): bobs with the song clock and snaps down to the struck
   lane on every hit (triggered from `laneHitFx`), with an expanding impact ring. Lane-coloured, reduce-motion aware.
-- Asset licensing: `assets/bg/person.svg` added to `songs/credits.json`; `tools/check_release.py` now also
-  scans `.svg` (8 media files, still pass).
+- Asset licensing: `assets/bg/person.jpg` is listed in `songs/credits.json` as CC0;
+  `tools/check_release.py` scans bundled media and now reports 8 licensed files.
 
 **Verification (all green):**
 
@@ -261,3 +261,44 @@ Inzobere 1.6 s; Speed 1–5 default **2**, 1.3× either way; tempo surge clamped
 
 **Screenshots:** `screenshots/ui-steps/` (14) — Home Ijoro/Umucyo × rw/en, Home at 1280×720,
 every mood, Isomero both looks, board both looks.
+
+---
+
+## 10. UI overhaul U0–U6 (v1.9.4)
+
+This pass replaced repeated manual QA with one repeatable runner and audited the full UI inventory.
+The strict one-tile music-driven gameplay state machine was preserved throughout.
+
+**Landed**
+
+- **U0** — 41-state inventory and 205 before screenshots (`UI_INVENTORY.md`, `screenshots/all-before/`).
+- **U1** — generated design tokens, token guard, 432-pair contrast guard, accent sets, mood tints and accessibility tokens (`css/tokens.css`, `js/tokens.js`, `tools/check_tokens.mjs`, `tools/check_contrast.mjs`).
+- **U2** — shared localized top bar and five-item bottom nav, shell titles, empty-state component and shell navigation selftest (`js/ui.js`, `css/ishema-ui.css`, `tools/selftest.js`).
+- **U3** — shell-safe Home and Isomero layouts with no page scroll or shell overlap across 15 states × 5 viewports (`css/ishema-ui.css`, `tools/check_no_page_scroll.mjs`).
+- **U4** — audio-timed countdown ring, pause speed control and win/fail result treatments without touching gameplay timing (`js/render.js`, `js/ui.js`).
+- **U5** — real localized Achievements, 7-day Daily Reward and Stats screens, plus shop/leaderboard/settings/privacy polish (`js/ui.js`, `js/i18n.js`).
+- **U6** — 205 after screenshots, docs/credits/traceability updates, and `tools/run_all.mjs` as the single verification entry point. Two uncredited U0 media files were removed; team avatars are generated initials and the board uses the credited CC0 backdrop.
+
+**Final verification (`node tools/run_all.mjs`)**
+
+| Check | Result |
+| --- | --- |
+| `check_tokens.mjs` | token OK, 0 failures |
+| `check_contrast.mjs` | contrast OK, WCAG AA/UI thresholds |
+| `check_precache.mjs` | precache OK |
+| `check_i18n.mjs` | parity OK, 0 missing/undefined |
+| `validate_all.js` | allOk true |
+| `selftest.js` | 24/24, 0 console errors |
+| `selftest_autoplay_all.js` | 60/60, allPass true |
+| `selftest_net.js` | ok true, no external runtime requests |
+| `check_home_noscroll.mjs` | HOME NO-SCROLL OK at all sizes |
+| `check_no_page_scroll.mjs` | 15 states × 5 sizes, NO-PAGE-SCROLL OK |
+| `visual_check.mjs` | all deltas within tolerance |
+| `check_release.py` | pass, 8 licensed media files; `--selftest` proves fail + pass |
+
+**Screenshots:** `screenshots/all-after/` — 41 states × 5 sizes. Phase screenshots remain in
+`screenshots/u3-after/`, `screenshots/u4-after/` and `screenshots/u5-after/`.
+
+**Known limitations:** Revive, Lucky Wheel, Skins, Events and tutorial remain roadmap stubs; native
+Kinyarwanda proof-reading, real payment/store identifiers and art direction remain human tasks. The
+headless FPS number is still environment-limited by software rendering.

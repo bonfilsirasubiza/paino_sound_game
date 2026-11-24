@@ -1999,7 +1999,7 @@ const TEAM = [
   {
     roleKey: 'teamManager',
     name: 'Ishema Daniel',
-    img: 'assets/bg/transparent_board_image.png',
+    img: null,
     role: {
       en: 'Manager',
       rw: 'Umuyobozi'
@@ -2016,7 +2016,7 @@ const TEAM = [
   {
     roleKey: 'teamDeveloper',
     name: 'Bonfils Developer',
-    img: 'assets/bg/bonfils_image.jpeg',
+    img: null,
     role: {
       en: 'Lead Developer & Founder',
       rw: 'Umukora Mukuru na Uwabyazeho'
@@ -2055,7 +2055,12 @@ function buildTeam() {
     const card = el('div', { class: 'team-card' });
     const top = el('div', { class: 'team-top' });
     const imgWrap = el('div', { class: 'team-avatar' });
-    imgWrap.appendChild(el('img', { src: p.img, alt: p.name, onError: () => { imgWrap.classList.add('team-avatar-fallback'); imgWrap.textContent = (p.name[0] || '?'); } }));
+    if (p.img) {
+      imgWrap.appendChild(el('img', { src: p.img, alt: p.name, onError: () => { imgWrap.classList.add('team-avatar-fallback'); imgWrap.textContent = (p.name[0] || '?'); } }));
+    } else {
+      imgWrap.classList.add('team-avatar-fallback');
+      imgWrap.textContent = (p.name[0] || '?');
+    }
     top.appendChild(imgWrap);
     const info = el('div', { class: 'team-info' });
     info.appendChild(el('div', { class: 'team-name', text: p.name }));

@@ -30,11 +30,11 @@ Work order: P0 = highest reachability/impact, P1 = core progression, P2 = second
 | P1-06 | Settings → Data/Privacy | inline rows | plain | Needs confirm sheet and privacy links. |
 | P1-07 | Settings → About | inline rows | plain | Needs attribution cards. |
 | P1-08 | Shop | `goShop()` / `#menu-shop` | inconsistent | Cards exist; mock purchase rows need unified component. |
-| P1-09 | Daily Reward | no implementation | missing | Flame chip only on Home; no calendar/claim animation. |
+| P1-09 | Daily Reward | Home daily chip → `goDailyReward()` / `#menu-daily` | ok | 7-day calendar, localized claim state and coin reward added in U5. |
 | P1-10 | Lucky Wheel | no implementation | missing | No spin physics or tick sound. |
 | P1-11 | Leaderboard | `goLeaderboard()` / `#menu-leaderboard` | ok | Rows work; no podium, rank arrows or scroll-to-self. |
-| P1-12 | Achievements | Home card toast | broken | Card is a toast stub; no screen. |
-| P1-13 | Stats | no implementation | missing | No canvas charts. |
+| P1-12 | Achievements | Home card → `goAchievements()` / `#menu-achievements` | ok | Dedicated localized list with six achievement checks added in U5. |
+| P1-13 | Stats | More sheet → `goStats()` / `#menu-stats` | ok | Local progress cards and activity bars added in U5. |
 | P1-14 | Skins | no implementation | missing | No mini-board preview. |
 | P1-15 | Events | no implementation | missing | No token progress screen. |
 | P2-01 | Partner | `goArtist()` / `#menu-artist` | inconsistent | Grid + sheet work; needs consistent cards and credits. |
@@ -50,6 +50,9 @@ Work order: P0 = highest reachability/impact, P1 = core progression, P2 = second
 | P2-11 | Offline state | service worker + network test | missing | No visible offline banner/state. |
 | P2-12 | Empty state | Library empty filters | plain | Text-only; no mascot guide. |
 
-Baseline capture manifest: `tools/capture_all.mjs --out screenshots/all-before`.
+Baseline capture manifest: `tools/capture_all.mjs --out screenshots/all-before` (205 images).
+Post-overhaul capture manifest: `tools/capture_all.mjs --out screenshots/all-after` (205 images).
+
+Post-overhaul status: the shared shell, tokens, localization, no-scroll layout and visual system were applied to every reachable state. U5 replaced the Daily Reward, Achievements and Stats stubs with real localized screens. Revive, Lucky Wheel, Skins, Events and tutorial remain roadmap/stub states and are still marked as such above.
 
 Impact rationale: Home, Library and gameplay are the highest-traffic paths; Settings/Shop/Leaderboard are next because they control progression and accessibility; social/about/tooling screens follow; missing progression states are added with the shared components so they inherit the system instead of becoming one-offs.

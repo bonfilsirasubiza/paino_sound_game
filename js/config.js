@@ -44,13 +44,12 @@ export const CONFIG = {
   },
 
   // --- Board scenery ------------------------------------------------------
-  // A transparent PNG drawn behind the lanes while playing (local, offline).
+  // A CC0 photo drawn faintly behind the lanes while playing (local, offline).
   // A faint online SVG accent is drawn on top of it when the network allows;
   // if either fails the board still renders with a procedural silhouette.
-  // Local: assets/bg/transparent_board_image.png (project art).
+  // Local: assets/bg/person.jpg (CC0, credited in songs/credits.json).
   // Online accent: "Gclef.svg" by WarX, public domain (Wikimedia Commons), CORS OK.
-  // Old fallback photo: "Girl in headphones (cropped)" by Bruce Mars, CC0 1.0.
-  boardBgImage: 'assets/bg/transparent_board_image.png',
+  boardBgImage: 'assets/bg/person.jpg',
   boardBgImageOld: 'assets/bg/person.jpg',
   boardBgImageWeb: 'https://upload.wikimedia.org/wikipedia/commons/c/ce/Gclef.svg',
   boardBgOpacity: 0.32,

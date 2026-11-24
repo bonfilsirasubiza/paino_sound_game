@@ -59,7 +59,7 @@ Tick an item only after it is tested. `AUDIT.md` holds the evidence-based baseli
 - [x] WCAG AA contrast checker (`tools/check_contrast.mjs`) — 432 pairs pass
 - [x] UI-steps screenshots (14) in `screenshots/ui-steps/` (Ijoro+Umucyo, every mood, rw/en)
 - [x] Home center-card compacted; all cards restyled to a white+violet theme with per-card emotion + entrance/idle animations
-- [x] Board backdrop: original **offline** person silhouette (`assets/bg/person.svg`, `CONFIG.boardBgImage`) + a beat-synced "slapper" mallet (`js/render.js`)
+- [x] Board backdrop: licensed CC0 **offline** person image (`assets/bg/person.jpg`, `CONFIG.boardBgImage`) + a beat-synced "slapper" mallet (`js/render.js`)
 - [ ] Licensed board *photo* backgrounds (intentionally none bundled; silhouette is original)
 
 ## Phase 3B — Motion / emotion / interaction
@@ -69,7 +69,7 @@ Tick an item only after it is tested. `AUDIT.md` holds the evidence-based baseli
 - [~] Haptics (Perfect) done; interactive home mascot done; ripples/carousel remain
 
 ## Phase 4 — Images
-- [~] Generated gradient covers exist (`coverFor`/`coverGrad`); original board silhouette (`assets/bg/person.svg`); `CREDITS.md` done; full imigongo motif set + dedicated Credits screen remain
+- [~] Generated gradient covers exist (`coverFor`/`coverGrad`); CC0 board image (`assets/bg/person.jpg`); `CREDITS.md` done; full imigongo motif set + dedicated Credits screen remain
 
 ## Phase 5 — Business stubs & store
 - [x] PurchaseProvider + AdProvider + AuthProvider stubs; coin packs; VIP; rewarded-ad mock (all offline)
@@ -93,7 +93,7 @@ Tick an item only after it is tested. `AUDIT.md` holds the evidence-based baseli
 - [x] U3 Home + Isomero/Library: shell-safe insets, unified featured row grid, 12 states with no page-level scroll or shell overlap at all 5 viewports
 - [x] U4 Game board + results: audio-timed countdown ring, pause speed control, win/fail result treatments, 60/60 autoplay preserved
 - [x] U5 Shop/leaderboard/settings/privacy plus real achievements, 7-day reward and stats screens, all localized and interactive
-- [ ] U6 final polish: all 41 states captured after, i18n/docs/credits/traceability updated, full interaction/accessibility/offline test run
+- [x] U6 final polish: 41 states × 5 sizes captured after, i18n/docs/credits/traceability updated, `tools/run_all.mjs` passes 11/11 checks
 
 ## Definition of Done
 - [ ] Every item ticked with evidence; no console errors, dead buttons, raw keys or foreign text
