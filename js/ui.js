@@ -43,7 +43,10 @@ const SHELL_TITLES = {
   'menu-leaderboard': 'navLeaderboard',
   'menu-artist': 'artist',
   'menu-team': 'team',
-  'menu-privacy': 'privacy'
+  'menu-privacy': 'privacy',
+  'menu-achievements': 'achievements',
+  'menu-daily': 'dailyReward',
+  'menu-stats': 'stats'
 };
 
 const NAV_ITEMS = [
@@ -328,6 +331,9 @@ export function init(opts) {
     artist: document.getElementById('menu-artist'),
     team: document.getElementById('menu-team'),
     privacy: document.getElementById('menu-privacy'),
+    achievements: document.getElementById('menu-achievements'),
+    daily: document.getElementById('menu-daily'),
+    stats: document.getElementById('menu-stats'),
     hud: document.getElementById('hud'),
     pause: document.getElementById('pause-menu'),
     results: document.getElementById('results'),
@@ -355,9 +361,12 @@ export function init(opts) {
   buildLeaderboard();
   buildArtist();
   buildPrivacy();
+  buildAchievements();
+  buildDailyReward();
+  buildStats();
   window.addEventListener('i18n:change', () => {
     buildMain(); buildLibrary(); buildImport(); buildSettings(); buildCalibration(); buildHowToPlay(); buildPause(); buildResults();
-    buildShop(); buildRoadmap(); buildLeaderboard(); buildArtist(); buildPrivacy();
+    buildShop(); buildRoadmap(); buildLeaderboard(); buildArtist(); buildPrivacy(); buildAchievements(); buildDailyReward(); buildStats();
     syncShell(currentScreen);
     if (callbacks.onLanguageChange) callbacks.onLanguageChange();
   });
@@ -624,8 +633,8 @@ function buildMain() {
   grid.appendChild(createCard({ variant: 'home', icon: 'library', title: i18n.t('library'), subtitle: i18n.t('starsCollected', { n: 0 }), badge: String(lib.length), mood: 'ituje', index: 0, onClick: () => goLibrary() }));
   grid.appendChild(createCard({ variant: 'home', icon: 'shop', title: i18n.t('shop'), subtitle: i18n.t('dailyReward'), mood: 'nezerewe', index: 1, onClick: () => goShop() }));
   grid.appendChild(createCard({ variant: 'home', icon: 'trophy', title: i18n.t('leaderboard'), subtitle: li.rank, mood: 'nitonze', index: 2, onClick: () => goLeaderboard() }));
-  grid.appendChild(createCard({ variant: 'home', icon: 'reward', title: i18n.t('dailyReward'), subtitle: i18n.t('dailyChallenge'), badge: streak ? String(streak) : '', mood: 'imbaraga', index: 3, onClick: () => showToast(i18n.t('dailyReward')) }));
-  grid.appendChild(createCard({ variant: 'home', icon: 'achieve', title: i18n.t('achievements'), ring: { value: li.pct }, mood: 'nezerewe', index: 4, onClick: () => showToast(li.rank + ' \u00b7 ' + li.into + '/' + li.need + ' XP') }));
+  grid.appendChild(createCard({ variant: 'home', icon: 'reward', title: i18n.t('dailyReward'), subtitle: i18n.t('dailyChallenge'), badge: streak ? String(streak) : '', mood: 'imbaraga', index: 3, onClick: () => goDailyReward() }));
+  grid.appendChild(createCard({ variant: 'home', icon: 'achieve', title: i18n.t('achievements'), ring: { value: li.pct }, mood: 'nezerewe', index: 4, onClick: () => goAchievements() }));
   grid.appendChild(createCard({ variant: 'home', icon: 'gear', title: i18n.t('settings'), subtitle: li.rank, mood: 'ituje', index: 5, onClick: () => { buildSettings(); showScreen('menu-settings'); } }));
   home.appendChild(grid);
 
@@ -668,6 +677,7 @@ function openMoreSheet() {
   grid.appendChild(mk(i18n.t('team'), () => { buildTeam(); showScreen('menu-team'); }));
   grid.appendChild(mk(i18n.t('calibration'), () => { buildCalibration(); showScreen('menu-calibration'); }));
   grid.appendChild(mk(i18n.t('favorites'), () => { filter.tab = 'favorites'; showScreen('menu-library'); refreshLibrary(); }));
+  grid.appendChild(mk(i18n.t('stats'), () => goStats()));
   grid.appendChild(mk(i18n.t('privacyPolicy'), () => { buildPrivacy(); showScreen('menu-privacy'); }));
   box.appendChild(grid);
   openSheet(box);
@@ -2109,6 +2119,113 @@ const PRIVACY_RW = [
   'Twandikire: reba urupapuro rw\u2019umuhanzi/umufatanyabikorwa ku imeyili.'
 ];
 
+function screenPanel(maxWidth) {
+  const panel = el('div', { class: 'panel', style: { maxWidth: maxWidth } });
+  const header = el('div', { class: 'screen-header' });
+  header.appendChild(el('button', { class: 'btn small', text: '\u2190 ' + i18n.t('back'), onClick: () => goMain() }));
+  header.appendChild(el('h2', { text: i18n.t(currentScreen === 'menu-achievements' ? 'achievements' : currentScreen === 'menu-daily' ? 'dailyReward' : 'stats') }));
+  panel.appendChild(header);
+  return panel;
+}
+
+function buildAchievements() {
+  clear(dom.achievements);
+  const panel = screenPanel('680px');
+  const ret = progress.getRetention();
+  const li = progress.getLevelInfo();
+  const defs = [
+    ['achievementFirstRun', ret.totalRuns, 1],
+    ['achievementTenRuns', ret.totalRuns, 10],
+    ['achievementThreeDays', ret.daysPlayed, 3],
+    ['achievementSevenDays', ret.day7 ? 1 : 0, 1],
+    ['achievementLevelFive', li.level, 5],
+    ['achievementRich', progress.getCoins(), 1000]
+  ];
+  const list = el('div', { class: 'achievement-list' });
+  defs.forEach(([key, value, goal]) => {
+    const pct = Math.min(1, value / goal);
+    list.appendChild(el('div', { class: 'achievement-row surface-3d' + (pct >= 1 ? ' unlocked' : '') }, [
+      el('div', { class: 'achievement-mark', text: pct >= 1 ? '\u2713' : '\u25CB' }),
+      el('div', { class: 'grow' }, [
+        el('div', { class: 'achievement-title', text: i18n.t(key) }),
+        el('div', { class: 'achievement-goal', text: Math.min(value, goal) + ' / ' + goal })
+      ]),
+      levelRing(pct * 100)
+    ]));
+  });
+  panel.appendChild(list);
+  dom.achievements.appendChild(panel);
+}
+
+function buildDailyReward() {
+  clear(dom.daily);
+  const panel = screenPanel('620px');
+  const ret = progress.getRetention();
+  const streak = Math.max(ret.daysPlayed || 0, ret.currentStreak || 0);
+  const today = new Date().toISOString().slice(0, 10);
+  let claimed = false;
+  try { claimed = localStorage.getItem('ishema_daily_claim_v1') === today; } catch {}
+  panel.appendChild(el('p', { class: 'notice', text: i18n.t('dayStreak') + ': ' + streak }));
+  const week = el('div', { class: 'reward-week' });
+  for (let i = 1; i <= 7; i++) {
+    week.appendChild(el('div', { class: 'reward-day' + (i <= Math.min(streak, 7) ? ' done' : '') }, [
+      el('span', { class: 'reward-day-num', text: String(i) }),
+      el('span', { class: 'reward-coin', text: '\u25C9 25' })
+    ]));
+  }
+  panel.appendChild(week);
+  panel.appendChild(el('button', {
+    class: 'btn primary reward-claim',
+    text: claimed ? i18n.t('alreadyClaimed') : i18n.t('claimReward'),
+    disabled: claimed,
+    onClick: () => {
+      try { localStorage.setItem('ishema_daily_claim_v1', today); } catch {}
+      progress.addCoins(25);
+      showToast(i18n.t('rewardReceived'));
+      buildDailyReward();
+    }
+  }));
+  dom.daily.appendChild(panel);
+}
+
+async function buildStats() {
+  clear(dom.stats);
+  const panel = screenPanel('680px');
+  const ret = progress.getRetention();
+  const li = progress.getLevelInfo();
+  const counts = progress.getAnalyticsCounts();
+  const scores = await progress.getLocalLeaderboard(1);
+  const metrics = [
+    [i18n.t('runsCompleted'), ret.totalRuns],
+    [i18n.t('daysPlayed'), ret.daysPlayed],
+    [i18n.t('topScore'), scores.length ? scores[0].score : 0],
+    [i18n.t('level'), li.level]
+  ];
+  const grid = el('div', { class: 'stat-grid' });
+  metrics.forEach(([label, value]) => grid.appendChild(el('div', { class: 'stat-card surface-3d' }, [
+    el('div', { class: 'stat-value', text: String(value) }),
+    el('div', { class: 'stat-label', text: label })
+  ])));
+  panel.appendChild(grid);
+  const entries = Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 6);
+  if (!entries.length) {
+    panel.appendChild(stateView('empty', 'stateEmptyTitle', 'leaderboardEmpty'));
+  } else {
+    const max = Math.max(1, ...entries.map((e) => e[1]));
+    const bars = el('div', { class: 'stat-bars' });
+    entries.forEach(([name, value]) => {
+      const row = el('div', { class: 'stat-bar' }, [
+        el('div', { class: 'stat-bar-label', text: name }),
+        el('div', { class: 'bar' }, [el('i', { style: { width: Math.max(4, Math.round(value / max * 100)) + '%' } })]),
+        el('span', { text: String(value) })
+      ]);
+      bars.appendChild(row);
+    });
+    panel.appendChild(bars);
+  }
+  dom.stats.appendChild(panel);
+}
+
 /* ============ UPDATE TOAST (PWA) ============ */
 export function showUpdateToast(onUpdate) {
   if (!dom.updateToast) return;
@@ -2207,6 +2324,9 @@ export function goImport() { buildImport(); showScreen('menu-import'); }
 export function goSettings() { buildSettings(); showScreen('menu-settings'); }
 export function goCalibration() { buildCalibration(); showScreen('menu-calibration'); }
 export function goHowToPlay() { buildHowToPlay(); showScreen('menu-howtoplay'); }
+export function goAchievements() { buildAchievements(); showScreen('menu-achievements'); }
+export function goDailyReward() { buildDailyReward(); showScreen('menu-daily'); }
+export function goStats() { buildStats(); showScreen('menu-stats'); }
 export function goMoodSheet() { openMoodSheet(); }
 export function goMoreSheet() { openMoreSheet(); }
 export function goCreditsSheet() { openCreditsSheet(); }

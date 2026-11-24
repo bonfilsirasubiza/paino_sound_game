@@ -60,7 +60,10 @@ const STATES = [
   ['leaderboard', 'window.__ishema.ui.goLeaderboard()'],
   ['artist', 'window.__ishema.ui.goArtist()'],
   ['team', 'window.__ishema.ui.goTeam()'],
-  ['privacy', 'window.__ishema.ui.goPrivacy()']
+  ['privacy', 'window.__ishema.ui.goPrivacy()'],
+  ['achievements', 'window.__ishema.ui.goAchievements()'],
+  ['daily', 'window.__ishema.ui.goDailyReward()'],
+  ['stats', 'window.__ishema.ui.goStats()']
 ];
 const EXPR = `(() => {
   const doc = document.documentElement;

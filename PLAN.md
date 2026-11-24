@@ -92,7 +92,7 @@ Tick an item only after it is tested. `AUDIT.md` holds the evidence-based baseli
 - [x] U2 shared shell: top bar + 5-item bottom nav, localized titles, empty-state component, no-scroll and shell-navigation selftests
 - [x] U3 Home + Isomero/Library: shell-safe insets, unified featured row grid, 12 states with no page-level scroll or shell overlap at all 5 viewports
 - [x] U4 Game board + results: audio-timed countdown ring, pause speed control, win/fail result treatments, 60/60 autoplay preserved
-- [ ] U5 Shop, leaderboard, achievements, daily rewards, stats, settings and privacy screens fully localized and interactive
+- [x] U5 Shop/leaderboard/settings/privacy plus real achievements, 7-day reward and stats screens, all localized and interactive
 - [ ] U6 final polish: all 41 states captured after, i18n/docs/credits/traceability updated, full interaction/accessibility/offline test run
 
 ## Definition of Done

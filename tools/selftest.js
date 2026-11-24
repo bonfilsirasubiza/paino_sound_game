@@ -42,7 +42,7 @@ export async function run() {
     const home = { bar: !!bar && !bar.hidden, nav: !!nav && !nav.hidden, active: document.querySelectorAll('.bottom-nav-btn.active').length };
     g.ui.showScreen('menu-library');
     const library = { title: title ? title.textContent : '', active: document.querySelectorAll('.bottom-nav-btn.active').length };
-    const allShellIds = ['menu-main', 'menu-library', 'menu-import', 'menu-editor', 'menu-settings', 'menu-calibration', 'menu-howtoplay', 'menu-shop', 'menu-roadmap', 'menu-leaderboard', 'menu-artist', 'menu-team', 'menu-privacy'];
+    const allShellIds = ['menu-main', 'menu-library', 'menu-import', 'menu-editor', 'menu-settings', 'menu-calibration', 'menu-howtoplay', 'menu-shop', 'menu-roadmap', 'menu-leaderboard', 'menu-artist', 'menu-team', 'menu-privacy', 'menu-achievements', 'menu-daily', 'menu-stats'];
     const titled = allShellIds.filter((id) => { g.ui.showScreen(id); return !!bar && !!title && title.textContent.length > 0; }).length;
     g.ui.showScreen('hud');
     const hud = { bar: !!bar && bar.hidden, nav: !!nav && nav.hidden };
@@ -88,6 +88,26 @@ export async function run() {
     const pause = !!speed && Number(speed.min) === 1 && Number(speed.max) === 5;
     g.ui.goHud();
     return { pass: win && fail && pause, detail: `win=${win} fail=${fail} pauseSpeed=${pause}` };
+  });
+
+  await test('achievements, daily reward and stats', async () => {
+    g.ui.goAchievements();
+    const achievements = document.querySelectorAll('#menu-achievements .achievement-row').length;
+    try { localStorage.removeItem('ishema_daily_claim_v1'); } catch {}
+    g.ui.goDailyReward();
+    const days = document.querySelectorAll('#menu-daily .reward-day').length;
+    const progress = await import('/js/progress.js');
+    const coinsBefore = progress.getCoins();
+    const claim = document.querySelector('#menu-daily .reward-claim');
+    if (claim) claim.click();
+    const coinsAfter = progress.getCoins();
+    const claimed = !!document.querySelector('#menu-daily .reward-claim:disabled');
+    g.ui.goStats();
+    await sleep(300);
+    const stats = document.querySelectorAll('#menu-stats .stat-card').length;
+    g.ui.goMain();
+    const pass = achievements === 6 && days === 7 && coinsAfter > coinsBefore && claimed && stats === 4;
+    return { pass, detail: `achievements=${achievements} days=${days} reward=${coinsAfter - coinsBefore} claimed=${claimed} stats=${stats}` };
   });
 
   await test('chart parse .chart', async () => {
