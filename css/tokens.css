@@ -68,6 +68,8 @@
   --fs-display: calc(40px * var(--textscale,1));
   --tap-min: 48px;
   --tap-gap: 8px;
+  --shell-top: calc(var(--tap-min) + var(--space-2) + env(safe-area-inset-top));
+  --shell-bottom: calc(var(--tap-min) + var(--space-4) + var(--space-1) + env(safe-area-inset-bottom));
   --font-head: Outfit, Inter, system-ui, sans-serif;
   --font-body: Inter, system-ui, sans-serif;
   --font-access: Atkinson Hyperlegible, Inter, system-ui, sans-serif;

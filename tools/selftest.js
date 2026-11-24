@@ -53,6 +53,29 @@ export async function run() {
     };
   });
 
+  await test('home + isomero fit shell', async () => {
+    const rect = (e) => e ? e.getBoundingClientRect() : null;
+    g.ui.goMain();
+    const topBar = rect(document.getElementById('app-topbar'));
+    const bottomNav = rect(document.getElementById('app-bottomnav'));
+    const homeEl = document.querySelector('.home');
+    const home = rect(homeEl);
+    const cards = homeEl ? homeEl.querySelectorAll('.home-grid .icard').length : 0;
+    const homeFit = !!home && !!topBar && !!bottomNav && home.top >= topBar.bottom - 1 && home.bottom <= bottomNav.top + 1 && cards === 6;
+    g.ui.goLibrary();
+    const isoEl = document.querySelector('.isomero');
+    const iso = rect(isoEl);
+    const scrollEl = document.querySelector('.isomero-scroll');
+    const parts = ['.isomero-head', '.isomero-searchrow', '.isomero-tabs', '.featured-row', '.isomero-bar'].map((s) => !!document.querySelector(s));
+    const songs = scrollEl ? scrollEl.querySelectorAll('.scard').length : 0;
+    const libFit = !!iso && !!topBar && !!bottomNav && iso.top >= topBar.bottom - 1 && iso.bottom <= bottomNav.top + 1 && parts.every(Boolean) && songs > 0;
+    g.ui.goMain();
+    return {
+      pass: homeFit && libFit,
+      detail: `home=${homeFit ? 'fit' : 'overlap'}/${cards} isomero=${libFit ? 'fit' : 'overlap'}/${parts.filter(Boolean).length}/${songs}`
+    };
+  });
+
   await test('chart parse .chart', async () => {
     const chart = `[Song]
 {

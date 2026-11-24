@@ -284,6 +284,7 @@ tools/
   screenshots_ui_steps.mjs  Home/Isomero/board set -> screenshots/ui-steps/
   check_contrast.mjs  WCAG AA contrast across every theme, accent and mood
   check_home_noscroll.mjs   assert Home fits without scrolling at 5 viewports
+  check_no_page_scroll.mjs assert 12 shelled states fit without page scroll or shell overlap
   perf_check.mjs      FPS probe under CPU throttling (best-effort)
 assets/fonts/         vendored OFL fonts (Outfit, Inter, Atkinson Hyperlegible)
 assets/bg/            board backdrop fallback art (person.jpg, CC0)

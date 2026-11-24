@@ -1330,7 +1330,7 @@ body.reduce-fx .tangira-btn { animation: none; }
 #menu-library.active { display: block; padding: 0; background: transparent; }
 .isomero {
   position: absolute; inset: 0; height: 100dvh;
-  display: grid; grid-template-rows: auto auto auto 1fr auto;
+  display: grid; grid-template-rows: auto auto auto auto 1fr auto;
   padding: calc(0.4rem + env(safe-area-inset-top)) 0 0;
   overflow: hidden; z-index: 1;
   background: var(--menu-bg);
@@ -2175,8 +2175,20 @@ body.reduce-fx .surface-list li:hover { transform: none; }
 .bottom-nav-btn:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 
 body[data-shell="on"] .screen.active {
-  padding-top: calc(var(--space-12) + var(--space-2) + env(safe-area-inset-top));
-  padding-bottom: calc(var(--space-12) + var(--space-4) + env(safe-area-inset-bottom));
+  padding-top: var(--shell-top);
+  padding-bottom: var(--shell-bottom);
+}
+body[data-shell="on"] .screen.active > .home,
+body[data-shell="on"] .screen.active > .isomero {
+  top: var(--shell-top);
+  bottom: var(--shell-bottom);
+  height: auto;
+  min-height: 0;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+body[data-shell="on"] .screen.active > .panel {
+  max-height: calc(100dvh - var(--shell-top) - var(--shell-bottom) - var(--space-6));
 }
 
 .state-view {
