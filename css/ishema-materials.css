@@ -1,0 +1,54 @@
+.ib-glass,
+.panel,
+.sheet-box,
+.overlay-panel {
+  background: linear-gradient(155deg, var(--ib-surface-2), var(--ib-surface));
+  border: 1px solid var(--ib-line-bright);
+  box-shadow: var(--ib-shadow-ambient), var(--ib-shadow-key);
+  backdrop-filter: blur(10px) saturate(120%);
+  -webkit-backdrop-filter: blur(10px) saturate(120%);
+}
+
+.ib-glossy {
+  background: linear-gradient(160deg, rgba(255,255,255,0.22), rgba(255,255,255,0.02) 42%, rgba(0,0,0,0.28));
+  border: 1px solid var(--ib-line-bright);
+  box-shadow: var(--ib-shadow-key), var(--ib-shadow-ambient);
+}
+
+.ib-metal {
+  background: linear-gradient(150deg, #f7f8ff, #a9b0c8 42%, #eef1ff 58%, #6f7692);
+  color: #0b0a14;
+  box-shadow: var(--ib-shadow-key), var(--ib-shadow-ambient);
+}
+
+.ib-gold {
+  background: linear-gradient(150deg, #fff3c4, var(--ib-gold) 45%, #b8862f 70%, #ffe6a0);
+  color: #241703;
+  box-shadow: var(--ib-shadow-gold), var(--ib-shadow-key);
+}
+
+.ib-neon {
+  box-shadow: var(--ib-shadow-neon), var(--ib-shadow-key);
+  border-color: rgba(34, 211, 238, 0.5);
+}
+
+.panel::after,
+.sheet-box::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(120deg, transparent 30%, rgba(255,255,255,0.07) 48%, transparent 62%);
+  opacity: 0.8;
+}
+
+#results .result-item,
+.lb-row,
+.shop-row,
+.achievement,
+.badge {
+  background: linear-gradient(155deg, rgba(255,255,255,0.09), rgba(255,255,255,0.03));
+  border: 1px solid var(--ib-line);
+  box-shadow: var(--ib-shadow-key), 0 8px 22px rgba(0,0,0,0.32);
+}

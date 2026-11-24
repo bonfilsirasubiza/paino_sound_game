@@ -1,0 +1,507 @@
+import * as storage from './storage.js';
+import * as audio from './audio.js';
+import { DEMO_CONFIGS, getDemoBuffer } from './audio.js';
+import { buildDemoCharts } from './chart.js';
+import { analyzeBuffer } from './analyzer.js';
+
+export const GENRES = ['Afrobeat', 'Gakondo', 'Hip hop', 'Gospel', 'Traditional', 'Other'];
+
+export const EXT_RE = /\.(mp3|wav|ogg|m4a|flac|aac|opus)$/i;
+
+let library = [];
+let previewStop = null;
+let previewSongId = null;
+
+export function getLibrary() { return library; }
+
+export function demoSongs() {
+  return DEMO_CONFIGS.map((cfg, i) => ({
+    id: 'demo_' + cfg.id,
+    title: cfg.title,
+    artist: cfg.artist,
+    album: '',
+    genre: cfg.genre,
+    feel: cfg.feel,
+    bpm: cfg.bpm,
+    offset: 0,
+    duration: null,
+    isRwandan: true,
+    favorite: false,
+    cover: null,
+    source: 'demo',
+    demoIndex: i,
+    hasAudio: true,
+    charts: null,
+    size: 0,
+    license: 'original',
+    unlockPrice: cfg.unlockPrice || 0
+  }));
+}
+
+let featuredCache = null;
+
+/** Curated featured picks (songs/featured.json), with a safe offline fallback. */
+export async function getFeatured() {
+  if (featuredCache) return featuredCache;
+  try {
+    const r = await fetch('songs/featured.json', { cache: 'force-cache' });
+    if (r.ok) {
+      const j = await r.json();
+      if (Array.isArray(j.featured) && j.featured.length) { featuredCache = j.featured; return featuredCache; }
+    }
+  } catch (e) { /* offline or blocked: fall through */ }
+  featuredCache = demoSongs().slice(0, 6).map((s) => ({ id: s.id, title: s.title, artist: s.artist, genre: s.genre }));
+  return featuredCache;
+}
+
+export async function loadLibrary() {
+  const demos = demoSongs();
+  const byId = new Map();
+  for (const d of demos) byId.set(d.id, d);
+
+  // index.json
+  try {
+    const res = await fetch('./songs/index.json');
+    if (res.ok) {
+      const data = await res.json();
+      const arr = Array.isArray(data) ? data : (data.songs || []);
+      for (const s of arr) {
+        const id = 'idx_' + (s.id || s.path || s.title);
+        if (!byId.has(id)) {
+          byId.set(id, {
+            id,
+            title: s.title || s.name || 'Untitled',
+            artist: s.artist || 'Unknown',
+            album: s.album || '',
+            genre: s.genre || 'Other',
+            bpm: s.bpm || 0,
+            offset: s.offset || 0,
+            duration: s.duration || null,
+            isRwandan: s.isRwandan !== false,
+            favorite: !!s.favorite,
+            cover: s.cover || null,
+            source: 'index',
+            path: s.path ? 'songs/' + s.path.replace(/\\/g, '/') : null,
+            hasAudio: true,
+            charts: s.charts || null,
+            size: 0
+          });
+        }
+      }
+    }
+  } catch (e) { /* index optional */ }
+
+  // IndexedDB songs
+  try {
+    const dbSongs = await storage.getAllSongs();
+    for (const s of dbSongs) {
+      const id = 'db_' + s.id;
+      byId.set(id, {
+        id,
+        dbId: s.id,
+        title: s.title,
+        artist: s.artist,
+        album: s.album || '',
+        genre: s.genre || 'Other',
+        bpm: s.bpm || 0,
+        offset: s.offset || 0,
+        duration: s.duration || null,
+        isRwandan: !!s.isRwandan,
+        favorite: !!s.favorite,
+        cover: s.cover || null,
+        source: 'db',
+        audioBlob: s.audioBlob || null,
+        charts: s.charts || null,
+        size: s.size || 0,
+        dedupeKey: s.dedupeKey
+      });
+    }
+  } catch (e) { /* db optional */ }
+
+  library = Array.from(byId.values());
+  return library;
+}
+
+/* ---------- ID3 ---------- */
+function readString(bytes, encoding, len) {
+  try {
+    if (encoding === 0) return new TextDecoder('iso-8859-1').decode(bytes.slice(0, len)).replace(/\0.*$/, '').trim();
+    if (encoding === 1) return new TextDecoder('utf-16').decode(bytes.slice(0, len)).replace(/\0.*$/, '').trim();
+    if (encoding === 2) return new TextDecoder('utf-16be').decode(bytes.slice(0, len)).replace(/\0.*$/, '').trim();
+    return new TextDecoder('utf-8').decode(bytes.slice(0, len)).replace(/\0.*$/, '').trim();
+  } catch { return ''; }
+}
+
+export async function parseID3(arrayBuffer) {
+  const result = { title: '', artist: '', album: '', cover: null };
+  try {
+    const bytes = new Uint8Array(arrayBuffer);
+    if (bytes.length < 10) return result;
+    // ID3v2
+    if (bytes[0] === 0x49 && bytes[1] === 0x44 && bytes[2] === 0x33) {
+      const ver = bytes[3];
+      const flags = bytes[5];
+      const size = (bytes[6] << 21) | (bytes[7] << 14) | (bytes[8] << 7) | bytes[9];
+      let pos = 10;
+      if (flags & 0x40) { // extended header
+        const extSize = (bytes[10] << 24) | (bytes[11] << 16) | (bytes[12] << 8) | bytes[13];
+        pos += extSize;
+      }
+      const end = Math.min(bytes.length, 10 + size);
+      while (pos + 10 <= end) {
+        let frameId, frameSize;
+        if (ver >= 3) {
+          frameId = String.fromCharCode(bytes[pos], bytes[pos + 1], bytes[pos + 2], bytes[pos + 3]);
+          frameSize = ver === 4
+            ? ((bytes[pos + 4] & 0x7f) << 21) | ((bytes[pos + 5] & 0x7f) << 14) | ((bytes[pos + 6] & 0x7f) << 7) | (bytes[pos + 7] & 0x7f)
+            : (bytes[pos + 4] << 24) | (bytes[pos + 5] << 16) | (bytes[pos + 6] << 8) | bytes[pos + 7];
+          pos += 10;
+        } else break;
+        if (!/^[A-Z0-9]{4}$/.test(frameId) || frameSize <= 0) { pos += frameSize; continue; }
+        const frameData = bytes.slice(pos, pos + frameSize);
+        if (frameId === 'TIT2') result.title = readString(frameData, frameData[0], frameSize - 1);
+        else if (frameId === 'TPE1') result.artist = readString(frameData, frameData[0], frameSize - 1);
+        else if (frameId === 'TALB') result.album = readString(frameData, frameData[0], frameSize - 1);
+        else if (frameId === 'APIC') {
+          const enc = frameData[0];
+          let p = 1;
+          let mime = '';
+          while (p < frameData.length && frameData[p] !== 0) { mime += String.fromCharCode(frameData[p]); p++; }
+          p++; // null
+          p++; // picture type
+          // description (terminated)
+          if (enc === 1 || enc === 2) {
+            while (p + 1 < frameData.length && !(frameData[p] === 0 && frameData[p + 1] === 0)) p += 2;
+            p += 2;
+          } else {
+            while (p < frameData.length && frameData[p] !== 0) p++;
+            p++;
+          }
+          const imgData = frameData.slice(p);
+          if (imgData.length > 32) {
+            const m = mime && mime.includes('/') ? mime : 'image/jpeg';
+            try {
+              const blob = new Blob([imgData], { type: m });
+              result.cover = await blobToDataURL(blob);
+            } catch {}
+          }
+        }
+        pos += frameSize;
+      }
+    }
+    // ID3v1 fallback
+    if ((!result.title || !result.artist) && bytes.length > 128) {
+      const off = bytes.length - 128;
+      if (bytes[off] === 0x54 && bytes[off + 1] === 0x41 && bytes[off + 2] === 0x47) {
+        const v1 = (s, l) => new TextDecoder('iso-8859-1').decode(bytes.slice(s, s + l)).replace(/\0.*$/, '').trim();
+        if (!result.title) result.title = v1(off + 3, 30);
+        if (!result.artist) result.artist = v1(off + 33, 30);
+        if (!result.album) result.album = v1(off + 63, 30);
+      }
+    }
+  } catch (e) {}
+  return result;
+}
+
+export function blobToDataURL(blob) {
+  return new Promise((resolve) => {
+    const fr = new FileReader();
+    fr.onload = () => resolve(fr.result);
+    fr.onerror = () => resolve(null);
+    fr.readAsDataURL(blob);
+  });
+}
+
+export function cleanFilename(name) {
+  let n = name.replace(EXT_RE, '');
+  n = n.replace(/[_]+/g, ' ').replace(/\s+/g, ' ').trim();
+  return n;
+}
+
+export function guessArtistTitle(name) {
+  const c = cleanFilename(name);
+  if (c.includes(' - ')) {
+    const [a, t] = c.split(' - ', 2);
+    return { artist: a.trim(), title: t.trim() };
+  }
+  if (c.includes('-')) {
+    const parts = c.split('-');
+    if (parts.length === 2 && parts[0].trim() && parts[1].trim()) {
+      return { artist: parts[0].trim(), title: parts[1].trim() };
+    }
+  }
+  return { artist: 'Unknown', title: c || name };
+}
+
+/* ---------- Import ---------- */
+export async function importFiles(files, opts = {}) {
+  const list = Array.from(files);
+  const total = list.length;
+  const failures = [];
+  const added = [];
+  const tagRwandan = !!opts.tagRwandan;
+  const genre = opts.genre || 'Other';
+  const onProgress = opts.onProgress || (() => {});
+  const autoAnalyze = opts.autoAnalyze !== false;
+
+  for (let i = 0; i < total; i++) {
+    const file = list[i];
+    onProgress(i, total, file.name);
+    if (!EXT_RE.test(file.name)) {
+      failures.push({ name: file.name, reason: 'unsupported' });
+      onProgress(i + 1, total, file.name);
+      continue;
+    }
+    try {
+      const arrayBuffer = await file.arrayBuffer();
+      const id3 = await parseID3(arrayBuffer);
+      const guess = guessArtistTitle(file.name);
+      const title = id3.title || guess.title;
+      const artist = id3.artist || guess.artist;
+
+      let decoded = null;
+      try {
+        decoded = await audio.decodeAudioData(arrayBuffer);
+      } catch (e) {
+        failures.push({ name: file.name, reason: 'decode' });
+        onProgress(i + 1, total, file.name);
+        continue;
+      }
+
+      let bpm = 0, offset = 0, charts = null;
+      if (autoAnalyze) {
+        try {
+          const res = await analyzeBuffer(decoded, { seed: (i + 1) * 17 });
+          bpm = res.bpm; offset = res.offset; charts = res.charts;
+        } catch (e) {
+          bpm = 120; offset = 0;
+        }
+      }
+
+      const song = {
+        title,
+        artist,
+        album: id3.album || '',
+        genre,
+        bpm,
+        offset,
+        duration: decoded.duration,
+        size: file.size,
+        isRwandan: tagRwandan,
+        favorite: false,
+        cover: id3.cover,
+        charts,
+        audioBlob: arrayBuffer,
+        dedupeKey: title + '|' + file.size,
+        createdAt: Date.now()
+      };
+      const { id, duplicate } = await storage.addSongNoDup(song);
+      added.push({ ...song, id: 'db_' + id, dbId: id, duplicate, source: 'db' });
+    } catch (e) {
+      failures.push({ name: file.name, reason: 'error' });
+    }
+    onProgress(i + 1, total, file.name);
+    await new Promise((r) => setTimeout(r, 0));
+  }
+  await loadLibrary();
+  return { added, failures, total };
+}
+
+/* ---------- filters ---------- */
+export function filterSongs({ tab = 'all', genre = 'all', query = '' } = {}) {
+  let arr = library.slice();
+  if (tab === 'rwandan') arr = arr.filter((s) => s.isRwandan);
+  else if (tab === 'other') arr = arr.filter((s) => !s.isRwandan);
+  else if (tab === 'favorites') arr = arr.filter((s) => s.favorite);
+  if (genre && genre !== 'all') arr = arr.filter((s) => (s.genre || 'Other') === genre);
+  if (query) {
+    const q = query.toLowerCase();
+    arr = arr.filter((s) => (s.title || '').toLowerCase().includes(q) || (s.artist || '').toLowerCase().includes(q));
+  }
+  arr.sort((a, b) => {
+    if (a.source === 'demo' && b.source !== 'demo') return -1;
+    if (b.source === 'demo' && a.source !== 'demo') return 1;
+    return (a.title || '').localeCompare(b.title || '');
+  });
+  return arr;
+}
+
+export async function toggleFavorite(song) {
+  song.favorite = !song.favorite;
+  await persistSong(song);
+  return song.favorite;
+}
+
+export async function setRwandan(song, val) {
+  song.isRwandan = val;
+  await persistSong(song);
+}
+
+export async function persistSong(song) {
+  if (song.source === 'db') {
+    const existing = await storage.getSong(song.dbId);
+    if (existing) {
+      existing.isRwandan = song.isRwandan;
+      existing.favorite = song.favorite;
+      existing.charts = song.charts;
+      existing.bpm = song.bpm;
+      existing.offset = song.offset;
+      existing.genre = song.genre;
+      await storage.putSong(existing);
+    }
+  }
+}
+
+export async function saveCharts(song, charts) {
+  song.charts = charts;
+  if (song.source === 'db') {
+    const existing = await storage.getSong(song.dbId);
+    if (existing) {
+      existing.charts = charts;
+      if (charts.expert) {
+        existing.bpm = charts.expert.bpm;
+        existing.offset = charts.expert.offset;
+      }
+      await storage.putSong(existing);
+    }
+  }
+}
+
+/* Manually correct BPM/offset and regenerate all 4 charts from the audio */
+export async function setSongTiming(song, bpm, offset) {
+  song.bpm = Number(bpm) || song.bpm || 120;
+  song.offset = Number(offset) || 0;
+  const buf = await getSongBuffer(song);
+  if (buf) {
+    const res = await analyzeBuffer(buf, { bpm: song.bpm, offset: song.offset, seed: (song.title || '').length + 3 });
+    song.charts = res.charts;
+    song.bpm = res.bpm;
+    song.offset = res.offset;
+  }
+  await persistSong(song);
+  return song;
+}
+
+export function getSongById(id) {
+  return library.find((s) => s.id === id) || null;
+}
+
+/* ---------- preview ---------- */
+export async function previewSong(song) {
+  stopPreview();
+  const buf = await getSongBuffer(song);
+  if (!buf) return false;
+  const dur = buf.duration;
+  const start = dur > 14 ? Math.min(8, dur - 10) : 0;
+  audio.startSong(buf, start, 0);
+  previewSongId = song.id;
+  previewStop = setTimeout(() => { audio.stopSource(); previewSongId = null; }, 10000);
+  return true;
+}
+
+export function stopPreview() {
+  if (previewStop) { clearTimeout(previewStop); previewStop = null; }
+  previewSongId = null;
+  audio.stopSource();
+}
+
+export function isPreviewing(song) { return previewSongId === song.id; }
+
+/* ---------- buffer retrieval ---------- */
+export async function getSongBuffer(song) {
+  if (song.source === 'demo') {
+    return getDemoBuffer(song.demoIndex);
+  }
+  if (song.source === 'db' && song.audioBlob) {
+    try { return await audio.decodeAudioData(song.audioBlob); } catch { return null; }
+  }
+  if ((song.source === 'index' || song.path) && song.path) {
+    try {
+      const res = await fetch(song.path);
+      const ab = await res.arrayBuffer();
+      return await audio.decodeAudioData(ab);
+    } catch { return null; }
+  }
+  return null;
+}
+
+export async function getSongCharts(song) {
+  if (song.charts) return song.charts;
+  if (song.source === 'demo') {
+    const charts = buildDemoCharts(song.demoIndex);
+    song.charts = charts;
+    return charts;
+  }
+  // generate on demand for index/db songs without charts
+  const buf = await getSongBuffer(song);
+  if (!buf) return null;
+  const res = await analyzeBuffer(buf, { seed: (song.title || '').length + 3 });
+  song.charts = res.charts;
+  song.bpm = res.bpm;
+  song.offset = res.offset;
+  if (song.source === 'db') {
+    const existing = await storage.getSong(song.dbId);
+    if (existing) {
+      existing.charts = res.charts;
+      existing.bpm = res.bpm;
+      existing.offset = res.offset;
+      await storage.putSong(existing);
+    }
+  }
+  return song.charts;
+}
+
+/* ---------- playlist ---------- */
+export function makePlaylist(songs, opts = {}) {
+  let arr = songs.slice();
+  if (opts.shuffle) {
+    for (let i = arr.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [arr[i], arr[j]] = [arr[j], arr[i]];
+    }
+  }
+  return arr;
+}
+
+export function randomRwandanSong() {
+  const arr = library.filter((s) => s.isRwandan);
+  if (!arr.length) return null;
+  return arr[Math.floor(Math.random() * arr.length)];
+}
+
+/* ---------- export / import library JSON ---------- */
+export async function exportLibraryJSON() {
+  const songs = library.filter((s) => s.source !== 'demo').map((s) => ({
+    title: s.title, artist: s.artist, album: s.album, genre: s.genre,
+    bpm: s.bpm, offset: s.offset, duration: s.duration, size: s.size,
+    isRwandan: s.isRwandan, favorite: s.favorite, charts: s.charts, cover: s.cover,
+    dedupeKey: s.dedupeKey
+  }));
+  const scores = await storage.getAllScores();
+  const settings = storage.loadSettings();
+  return JSON.stringify({ version: 1, songs, scores, settings }, null, 2);
+}
+
+export async function importLibraryJSON(json) {
+  const data = typeof json === 'string' ? JSON.parse(json) : json;
+  let count = 0;
+  if (Array.isArray(data.songs)) {
+    for (const s of data.songs) {
+      const song = {
+        title: s.title, artist: s.artist, album: s.album, genre: s.genre,
+        bpm: s.bpm, offset: s.offset, duration: s.duration, size: s.size,
+        isRwandan: !!s.isRwandan, favorite: !!s.favorite, cover: s.cover || null,
+        charts: s.charts || null, dedupeKey: s.dedupeKey || (s.title + '|' + (s.size || 0)),
+        createdAt: Date.now()
+      };
+      await storage.addSongNoDup(song);
+      count++;
+    }
+  }
+  if (Array.isArray(data.scores)) {
+    for (const sc of data.scores) { const c = { ...sc }; delete c.id; await storage.putScore(c); }
+  }
+  if (data.settings) storage.saveSettings(data.settings);
+  await loadLibrary();
+  return count;
+}

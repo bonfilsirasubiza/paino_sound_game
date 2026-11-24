@@ -1,0 +1,39 @@
+#gameCanvas {
+  display: block;
+  filter: drop-shadow(0 24px 50px rgba(0,0,0,0.55));
+}
+
+#bg-fx,
+.bg-fx {
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 50% 34%, rgba(34,211,238,0.09), transparent 38%),
+    radial-gradient(circle at 50% 86%, rgba(255,79,163,0.10), transparent 44%);
+}
+
+#hud.active .tap-pad {
+  will-change: transform, opacity;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+#hud.active .hud-btn,
+#hud.active .hud-btn-lb {
+  pointer-events: auto;
+  z-index: var(--ib-z-ui);
+}
+
+.score-pop,
+.combo-pop,
+.judge-pop {
+  will-change: transform, opacity;
+  text-shadow: 0 3px 0 rgba(0,0,0,0.55), 0 0 22px rgba(255,255,255,0.25);
+}
+
+body.reduce-fx #gameCanvas { filter: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  #gameCanvas { filter: none; }
+}
