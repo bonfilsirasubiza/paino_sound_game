@@ -22,6 +22,18 @@ export async function run() {
     return { pass: rw === 'Gukina' && en === 'Play', detail: rw + '/' + en };
   });
 
+  await test('accent sets + translated labels', async () => {
+    const a = await import('/js/appearance.js');
+    const keys = ['accentSet', ...a.ACCENT_SETS.map((s) => s.labelKey), ...a.ACCENTS.map((s) => s.labelKey)];
+    const missing = keys.filter((k) => !g.i18n.hasKey(k, 'en') || !g.i18n.hasKey(k, 'rw'));
+    const colors = a.ACCENT_SETS.map((s) => {
+      a.apply({ ...a.getAppearance(), accentSet: s.id });
+      return a.accentColor('teal');
+    });
+    a.apply(g.getSettings().appearance);
+    return { pass: missing.length === 0 && new Set(colors).size === colors.length, detail: 'keys=' + keys.length + ' missing=' + missing.length + ' colors=' + colors.join(',') };
+  });
+
   await test('chart parse .chart', async () => {
     const chart = `[Song]
 {

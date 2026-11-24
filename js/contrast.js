@@ -41,6 +41,18 @@ export function ensureContrast(hex, bgHex, target = 4.5) {
   return '#000000';
 }
 
+export function ensureReadable(hex, bgHex, target = 4.5) {
+  const base = hexToRgb(hex);
+  const bg = hexToRgb(bgHex);
+  if (contrastRatio(base, bg) >= target) return rgbToHex(base);
+  const to = luminance(bg) < 0.18 ? { r: 255, g: 255, b: 255 } : { r: 0, g: 0, b: 0 };
+  for (let k = 0.02; k <= 1.0001; k += 0.02) {
+    const c = { r: base.r * (1 - k) + to.r * k, g: base.g * (1 - k) + to.g * k, b: base.b * (1 - k) + to.b * k };
+    if (contrastRatio(c, bg) >= target) return rgbToHex(c);
+  }
+  return rgbToHex(to);
+}
+
 export function withAlpha(hex, a) {
   const { r, g, b } = hexToRgb(hex);
   return `rgba(${r}, ${g}, ${b}, ${a})`;

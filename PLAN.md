@@ -56,7 +56,7 @@ Tick an item only after it is tested. `AUDIT.md` holds the evidence-based baseli
 - [x] Isomero redesigned: tabs + counts, search/sort/genre, "Made for your mood" row, `.scard` grid (stars, heart, lock, mood-match, energy, difficulty dots), sticky detail bar
 - [x] Board travel-time spec: Byoroshye 2.6s / Hagati 2.2s / Bikomeye 1.9s / Inzobere 1.6s; Speed 1–5 (default 2) 1.3× either way; tempo surge clamped to ≤15%
 - [x] Player mood from own choice + gameplay only (no camera/mic/sensors); stated in Settings + privacy
-- [x] WCAG AA contrast checker (`tools/check_contrast.mjs`) — 50 pairs pass
+- [x] WCAG AA contrast checker (`tools/check_contrast.mjs`) — 432 pairs pass
 - [x] UI-steps screenshots (14) in `screenshots/ui-steps/` (Ijoro+Umucyo, every mood, rw/en)
 - [x] Home center-card compacted; all cards restyled to a white+violet theme with per-card emotion + entrance/idle animations
 - [x] Board backdrop: original **offline** person silhouette (`assets/bg/person.svg`, `CONFIG.boardBgImage`) + a beat-synced "slapper" mallet (`js/render.js`)
@@ -85,6 +85,15 @@ Tick an item only after it is tested. `AUDIT.md` holds the evidence-based baseli
 - [~] Perf 4× CPU throttle at 360×800: tool hardened (occlusion/renderer flags + 360×800); measures ~12 FPS headless (software renderer — environment-limited, see FINAL_REPORT)
 - [ ] Motion/interaction/mood tests
 - [~] AFTER screenshots done for UI steps (`screenshots/ui-steps/`); 3 themes × 2 langs set still todo
+
+## UI overhaul phases (U0–U6)
+- [x] U0 baseline: 41-state inventory (`UI_INVENTORY.md`) + 205 screenshots at 5 sizes in `screenshots/all-before/`
+- [x] U1 foundation: `css/tokens.css`, token guard, 432-pair contrast guard, bundled OFL fonts, Ijoro/Umucyo/auto, 8 accents + Rwanda/Fire/Ice sets, mood tints, reduced-motion and accessibility tokens
+- [ ] U2 shared shell: consistent top bars, bottom nav, drawers/sheets, navigation and empty/loading/error states on every screen
+- [ ] U3 Home + Isomero/Library: no page-level scroll at 360×640, 360×800, 412×915, 768×1024, 1280×720
+- [ ] U4 Game board + results: one-tile gameplay preserved, countdown/pause/results polish, motion tied to audioContext timing
+- [ ] U5 Shop, leaderboard, achievements, daily rewards, stats, settings and privacy screens fully localized and interactive
+- [ ] U6 final polish: all 41 states captured after, i18n/docs/credits/traceability updated, full interaction/accessibility/offline test run
 
 ## Definition of Done
 - [ ] Every item ticked with evidence; no console errors, dead buttons, raw keys or foreign text

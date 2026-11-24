@@ -1,13 +1,14 @@
+import { C } from './tokens.js';
 import * as utils from './utils.js';
 
 const pool = utils.createPool(
-  () => ({ x: 0, y: 0, vx: 0, vy: 0, life: 0, maxLife: 0, size: 0, color: '#fff' }),
-  (p) => { p.x=p.y=p.vx=p.vy=p.life=p.maxLife=p.size=0; p.color='#fff'; }
+  () => ({ x: 0, y: 0, vx: 0, vy: 0, life: 0, maxLife: 0, size: 0, color: C.hexffffff }),
+  (p) => { p.x=p.y=p.vx=p.vy=p.life=p.maxLife=p.size=0; p.color=C.hexffffff; }
 );
 
 const particles = [];
 
-export function emit(x, y, count = 10, color = '#fff', speed = 150, life = 0.4) {
+export function emit(x, y, count = 10, color = C.hexffffff, speed = 150, life = 0.4) {
   for (let i = 0; i < count; i++) {
     const p = pool.acquire();
     p.x = x;

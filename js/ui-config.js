@@ -1,3 +1,4 @@
+import { C } from './tokens.js';
 // ---------------------------------------------------------------------------
 // UI / gameplay tuning for the portrait synthwave board.
 // EVERY visual and gameplay number lives here so it can be tweaked in one place.
@@ -10,39 +11,39 @@ export const UI = {
   stage: { width: 430, height: 860 },
 
   colors: {
-    bg: '#0a0618',
+    bg: C.hex0a0618,
     overlay: 'rgba(22, 6, 46, 0.30)',
     vignette: 'rgba(3, 0, 12, 0.85)',
-    cyan: '#06b6d4',
-    cyanBright: '#22d3ee',
-    magenta: '#FF2DCE',
-    purple: '#8B5CF6',
-    pink: '#FF5FA8',
-    tileA: '#4A7BFF',
-    tileB: '#FF4FA3',
-    tileBorder: '#FFFFFF',
-    dot: '#FFFFFF',
-    text: '#FFFFFF',
+    cyan: C.hex06b6d4,
+    cyanBright: C.hex22d3ee,
+    magenta: C.hexff2dce,
+    purple: C.hex8b5cf6,
+    pink: C.hexff5fa8,
+    tileA: C.hex4a7bff,
+    tileB: C.hexff4fa3,
+    tileBorder: C.hexffffff,
+    dot: C.hexffffff,
+    text: C.hexffffff,
     textMuted: 'rgba(255,255,255,0.60)',
     scoreGlow: 'rgba(255,255,255,0.55)',
-    combo: '#F5A623',
+    combo: C.hexf5a623,
     comboGlow: 'rgba(245,166,35,0.65)',
-    rock: '#2ECC55',
-    rockMid: '#F5A623',
-    rockDanger: '#FF3B3B',
-    star: '#D4E21A',
-    heart: '#f472b6',
+    rock: C.hex2ecc55,
+    rockMid: C.hexf5a623,
+    rockDanger: C.hexff3b3b,
+    star: C.hexd4e21a,
+    heart: C.hexf472b6,
     heartLost: 'rgba(255,95,168,0.22)',
-    perfect: '#F2F2F2',
-    great: '#6BE8C8',
-    good: '#8B9BFF',
-    miss: '#FF5F6E',
-    gold: '#FFCD50'
+    perfect: C.hexf2f2f2,
+    great: C.hex6be8c8,
+    good: C.hex8b9bff,
+    miss: C.hexff5f6e,
+    gold: C.hexffcd50
   },
 
   // Perspective grid (section B)
   grid: {
-    colors: ['#FF2DCE', '#19C8F0', '#8B5CF6'],
+    colors: [C.hexff2dce, C.hex19c8f0, C.hex8b5cf6],
     vanishX: 0.5,
     vanishY: 0.34,
     horizonLines: 18,
@@ -62,7 +63,7 @@ export const UI = {
     hitLineWidth: 3
   },
 
-  progress: { height: 5, track: 'rgba(6,182,212,0.16)', fill: '#06b6d4' },
+  progress: { height: 5, track: 'rgba(6,182,212,0.16)', fill: C.hex06b6d4 },
 
   // Top-left HUD (section E)
   hud: {

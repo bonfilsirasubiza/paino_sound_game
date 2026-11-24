@@ -1,8 +1,9 @@
+import { C } from './tokens.js';
 import * as audio from './audio.js';
 import * as render from './render.js';
 import { normalizeChart, chartToJSON, parseChartFile } from './chart.js';
 
-const LANE_COLORS = ['#22c55e', '#ef4444', '#f59e0b', '#3b82f6', '#a855f7'];
+const LANE_COLORS = [C.hex22c55e, C.hexef4444, C.hexf59e0b, C.hex3b82f6, C.hexa855f7];
 
 let view = null;
 let canvas = null;

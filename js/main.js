@@ -19,7 +19,7 @@ const DEFAULT_SETTINGS = {
   starKey: 'Space',
   pauseKey: 'Escape',
   noteSpeed: 2,
-  appearance: { mode: 'auto', accent: 'teal', colorblind: false, highContrast: false, reduceMotion: false, textSize: 100, dyslexic: false },
+  appearance: { mode: 'auto', accentSet: 'classic', accent: 'teal', colorblind: false, highContrast: false, reduceMotion: false, textSize: 100, dyslexic: false },
   musicVolume: 0.8,
   sfxVolume: 0.7,
   audioOffset: 0,
@@ -326,6 +326,8 @@ async function init() {
   if (params.get('mode')) settings.gameMode = params.get('mode') === 'classic' ? 'classic' : 'lives';
   const look = params.get('appearance') || params.get('ui');
   if (look && ['auto', 'ijoro', 'umucyo'].includes(look)) { settings.appearance.mode = look; applySettings(); }
+  const accentset = params.get('accentset');
+  if (accentset && appearance.ACCENT_SETS.some((s) => s.id === accentset)) { settings.appearance.accentSet = accentset; applySettings(); }
   if (params.get('accent')) { settings.appearance.accent = params.get('accent'); applySettings(); }
   if (params.get('mood')) { progress.setMood(params.get('mood')); }
   if (params.get('textsize')) { settings.appearance.textSize = parseInt(params.get('textsize'), 10) || 100; applySettings(); }

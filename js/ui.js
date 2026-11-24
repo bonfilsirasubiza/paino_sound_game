@@ -1,3 +1,4 @@
+import { C } from './tokens.js';
 import * as i18n from './i18n.js';
 import * as storage from './storage.js';
 import * as library from './library.js';
@@ -14,8 +15,8 @@ import { createMascot } from './mascot.js';
 import { setMood, getMood, moodFromResults, PLAYER_MOODS, MOOD_META, getMoodColor, moodLabelKey, mascotMoodFor, recommendProfile } from './emotion.js';
 import { pop, countUp, setReducedMotion, prefersReducedMotion } from './motion.js';
 import * as appearance from './appearance.js';
-import { ACCENTS, TEXT_SIZES, MODE_BG } from './appearance.js';
-import { ensureContrast } from './contrast.js';
+import { ACCENTS, ACCENT_SETS, TEXT_SIZES, MODE_BG } from './appearance.js';
+import { ensureReadable } from './contrast.js';
 import { travelTimeFor } from './render.js';
 
 let settings = null;
@@ -316,7 +317,7 @@ function setPlayerMood(id) {
   const col = getMoodColor(id), col2 = getMoodColor(id, true);
   if (document.body) {
     document.body.setAttribute('data-mood', id || '');
-    if (col) { document.body.style.setProperty('--mood-color', col); document.body.style.setProperty('--mood-strong', ensureContrast(col, MODE_BG[appearance.resolvedMode()] || MODE_BG.ijoro, 3)); }
+    if (col) { document.body.style.setProperty('--mood-color', col); document.body.style.setProperty('--mood-strong', ensureReadable(col, MODE_BG[appearance.resolvedMode()] || MODE_BG.ijoro, 3.1)); }
     if (col2) document.body.style.setProperty('--mood-color2', col2);
   }
   setMood(mascotMoodFor(id));
@@ -399,7 +400,7 @@ function buildMain() {
   setMood(pm ? mascotMoodFor(pm) : 'idle');
   if (document.body) {
     document.body.setAttribute('data-mood', pm || '');
-    if (pm) { const mc = getMoodColor(pm); document.body.style.setProperty('--mood-color', mc); document.body.style.setProperty('--mood-color2', getMoodColor(pm, true)); document.body.style.setProperty('--mood-strong', ensureContrast(mc, MODE_BG[appearance.resolvedMode()] || MODE_BG.ijoro, 3)); }
+    if (pm) { const mc = getMoodColor(pm); document.body.style.setProperty('--mood-color', mc); document.body.style.setProperty('--mood-color2', getMoodColor(pm, true)); document.body.style.setProperty('--mood-strong', ensureReadable(mc, MODE_BG[appearance.resolvedMode()] || MODE_BG.ijoro, 3.1)); }
   }
   clear(dom.main);
   const home = el('div', { class: 'home' });
@@ -865,7 +866,7 @@ function renderDetailBar(song) {
     seg.appendChild(el('button', { class: settings.difficulty === d ? 'active' : '', text: i18n.t(d), onClick: () => { settings.difficulty = d; save(); renderDetailBar(song); } }));
   });
   dom.detailBar.appendChild(seg);
-  expertUnlocked(song).then((ok) => { if (ok) { expertBtn.textContent = i18n.t('expert'); expertBtn.style.color = '#c084fc'; } });
+  expertUnlocked(song).then((ok) => { if (ok) { expertBtn.textContent = i18n.t('expert'); expertBtn.style.color = C.hexc084fc; } });
 
   if (progress.isSongUnlocked(song)) {
     dom.detailBar.appendChild(el('button', { class: 'btn primary start-pulse', text: '\u25B6 ' + i18n.t('start'), onClick: () => startSelected(song) }));
@@ -1341,12 +1342,24 @@ function buildAppearancePanel() {
   modeRow.appendChild(modeBtns);
   box.appendChild(modeRow);
 
+  const setRow = el('div', { class: 'row between' });
+  setRow.appendChild(el('span', { text: i18n.t('accentSet') }));
+  const setBtns = el('div', { class: 'row theme-btns' });
+  ACCENT_SETS.forEach((set) => {
+    setBtns.appendChild(el('button', {
+      class: 'btn small' + ((settings.appearance.accentSet || 'classic') === set.id ? ' active' : ''), text: i18n.t(set.labelKey),
+      onClick: () => { settings.appearance.accentSet = set.id; applyLook(); buildSettings(); }
+    }));
+  });
+  setRow.appendChild(setBtns);
+  box.appendChild(setRow);
+
   const accRow = el('div', { class: 'col' });
   accRow.appendChild(el('span', { style: { fontSize: 'var(--fs-small)' }, text: i18n.t('accent') }));
   const sw = el('div', { class: 'swatches' });
   ACCENTS.forEach((a) => {
     sw.appendChild(el('button', {
-      class: 'swatch' + (settings.appearance.accent === a.id ? ' active' : ''), style: { background: a.c }, title: a.label,
+      class: 'swatch' + (settings.appearance.accent === a.id ? ' active' : ''), style: { background: appearance.accentColor(a.id) }, title: i18n.t(a.labelKey),
       onClick: () => { settings.appearance.accent = a.id; applyLook(); buildSettings(); }
     }));
   });
@@ -1580,13 +1593,13 @@ export function showResults(results, info = {}) {
   dom.resultsPanel.appendChild(mascot.el);
   setTimeout(() => mascot.say(i18n.t(moodInfo.line)), 300);
 
-  const grades = { S: '#22d3ee', A: '#22c55e', B: '#a855f7', C: '#f59e0b', D: '#f97316', F: '#ef4444' };
-  const gradeEl = el('div', { class: 'grade-big', style: { color: grades[results.grade] || '#fff' }, text: results.grade });
+  const grades = { S: C.hex22d3ee, A: C.hex22c55e, B: C.hexa855f7, C: C.hexf59e0b, D: C.hexf97316, F: C.hexef4444 };
+  const gradeEl = el('div', { class: 'grade-big', style: { color: grades[results.grade] || C.hexffffff }, text: results.grade });
   dom.resultsPanel.appendChild(gradeEl);
   pop(gradeEl, 'pop', 400);
   let starStr = '';
   for (let i = 0; i < 5; i++) starStr += i < results.stars ? '\u2605' : '\u2606';
-  dom.resultsPanel.appendChild(el('div', { class: 'stars', style: { color: '#f9e300' }, text: starStr }));
+  dom.resultsPanel.appendChild(el('div', { class: 'stars', style: { color: C.hexf9e300 }, text: starStr }));
   if (info.isBest) dom.resultsPanel.appendChild(el('div', { class: 'newbest', text: '\u2b50 ' + i18n.t('newBest') }));
   if (info.coinsEarned) {
     dom.resultsPanel.appendChild(el('div', { class: 'coin-earned', text: '\u25C9 +' + info.coinsEarned + ' ' + i18n.t('coins') }));

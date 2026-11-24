@@ -1,3 +1,4 @@
+import { C } from './tokens.js';
 import * as particles from './particles.js';
 import { CONFIG } from './config.js';
 import { UI } from './ui-config.js';
@@ -10,8 +11,8 @@ const STAGE_H = UI.stage.height;
 let stageCss = { x: 0, y: 0, w: STAGE_W, h: STAGE_H, scale: 1 };
 let photoImg = null, photoTried = false;
 
-const LANE_COLORS = ['#22c55e', '#ef4444', '#f59e0b', '#3b82f6', '#a855f7'];
-const LANE_GLOW = ['#4ade80', '#f87171', '#fbbf24', '#60a5fa', '#c084fc'];
+const LANE_COLORS = [C.hex22c55e, C.hexef4444, C.hexf59e0b, C.hex3b82f6, C.hexa855f7];
+const LANE_GLOW = [C.hex4ade80, C.hexf87171, C.hexfbbf24, C.hex60a5fa, C.hexc084fc];
 
 let canvas, ctx;
 let dpr = Math.max(1, window.devicePixelRatio || 1);
@@ -170,11 +171,11 @@ function initBeams() {
 
 // Board color modes (Settings → Color mode).
 const THEMES = {
-  neon:   { tileA: '#3b82f6', tileB: '#ec4899', accent: '#06b6d4', accent2: '#a855f7', stageA: '#0b1020', stageB: '#050608', hue: 190, divider: '150,220,255', horizon: '6,182,212',   bodyTop: 'rgba(6,182,212,0.10)',  bodyBot: 'rgba(168,85,247,0.12)' },
-  rwanda: { tileA: '#00a2e8', tileB: '#00a650', accent: '#00a650', accent2: '#f9e300', stageA: '#031a4d', stageB: '#02060f', hue: 150, divider: '249,227,0',   horizon: '249,227,0',   bodyTop: 'rgba(0,35,149,0.20)',   bodyBot: 'rgba(0,166,80,0.14)' },
-  ocean:  { tileA: '#38bdf8', tileB: '#2dd4bf', accent: '#0ea5e9', accent2: '#2dd4bf', stageA: '#04263a', stageB: '#010a14', hue: 200, divider: '125,211,252', horizon: '14,165,233',  bodyTop: 'rgba(14,165,233,0.12)', bodyBot: 'rgba(45,212,191,0.10)' },
-  sunset: { tileA: '#f97316', tileB: '#ec4899', accent: '#f97316', accent2: '#ec4899', stageA: '#2b0f1a', stageB: '#0d0509', hue: 25,  divider: '253,186,116', horizon: '249,115,22',  bodyTop: 'rgba(249,115,22,0.12)', bodyBot: 'rgba(236,72,153,0.10)' },
-  violet: { tileA: '#6366f1', tileB: '#d946ef', accent: '#a855f7', accent2: '#6366f1', stageA: '#1a0f2e', stageB: '#070312', hue: 270, divider: '216,180,254', horizon: '168,85,247',  bodyTop: 'rgba(168,85,247,0.12)', bodyBot: 'rgba(99,102,241,0.10)' }
+  neon:   { tileA: C.hex3b82f6, tileB: C.hexec4899, accent: C.hex06b6d4, accent2: C.hexa855f7, stageA: C.hex0b1020, stageB: C.hex050608, hue: 190, divider: '150,220,255', horizon: '6,182,212',   bodyTop: 'rgba(6,182,212,0.10)',  bodyBot: 'rgba(168,85,247,0.12)' },
+  rwanda: { tileA: C.hex00a2e8, tileB: C.hex00a650, accent: C.hex00a650, accent2: C.hexf9e300, stageA: C.hex031a4d, stageB: C.hex02060f, hue: 150, divider: '249,227,0',   horizon: '249,227,0',   bodyTop: 'rgba(0,35,149,0.20)',   bodyBot: 'rgba(0,166,80,0.14)' },
+  ocean:  { tileA: C.hex38bdf8, tileB: C.hex2dd4bf, accent: C.hex0ea5e9, accent2: C.hex2dd4bf, stageA: C.hex04263a, stageB: C.hex010a14, hue: 200, divider: '125,211,252', horizon: '14,165,233',  bodyTop: 'rgba(14,165,233,0.12)', bodyBot: 'rgba(45,212,191,0.10)' },
+  sunset: { tileA: C.hexf97316, tileB: C.hexec4899, accent: C.hexf97316, accent2: C.hexec4899, stageA: C.hex2b0f1a, stageB: C.hex0d0509, hue: 25,  divider: '253,186,116', horizon: '249,115,22',  bodyTop: 'rgba(249,115,22,0.12)', bodyBot: 'rgba(236,72,153,0.10)' },
+  violet: { tileA: C.hex6366f1, tileB: C.hexd946ef, accent: C.hexa855f7, accent2: C.hex6366f1, stageA: C.hex1a0f2e, stageB: C.hex070312, hue: 270, divider: '216,180,254', horizon: '168,85,247',  bodyTop: 'rgba(168,85,247,0.12)', bodyBot: 'rgba(99,102,241,0.10)' }
 };
 export const THEME_IDS = Object.keys(THEMES);
 
@@ -191,8 +192,8 @@ function themePulse() { return THEMES[theme] || THEMES.neon; }
 // replace it with a flat, high-contrast background.
 let boardBg = 'default';
 const BOARD_BG = {
-  white:    { a: '#f6f8ff', b: '#e6ecfb', ink: '#101828', divider: '40,60,110', horizon: '90,120,200', bodyTop: 'rgba(30,50,110,0.10)', bodyBot: 'rgba(60,90,180,0.14)' },
-  darkblue: { a: '#07204f', b: '#02081c', ink: '#eaf2ff', divider: '150,190,255', horizon: '90,150,255', bodyTop: 'rgba(40,90,200,0.14)', bodyBot: 'rgba(20,50,140,0.18)' }
+  white:    { a: C.hexf6f8ff, b: C.hexe6ecfb, ink: C.hex101828, divider: '40,60,110', horizon: '90,120,200', bodyTop: 'rgba(30,50,110,0.10)', bodyBot: 'rgba(60,90,180,0.14)' },
+  darkblue: { a: C.hex07204f, b: C.hex02081c, ink: C.hexeaf2ff, divider: '150,190,255', horizon: '90,150,255', bodyTop: 'rgba(40,90,200,0.14)', bodyBot: 'rgba(20,50,140,0.18)' }
 };
 export function setBoardBg(mode) {
   boardBg = BOARD_BG[mode] ? mode : 'default';
@@ -333,7 +334,7 @@ function drawLetterbox() {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   const winW = canvas.width / dpr;
   const winH = canvas.height / dpr;
-  ctx.fillStyle = '#05030c';
+  ctx.fillStyle = C.hex05030c;
   ctx.fillRect(0, 0, winW, winH);
   if (photoImg && photoImg.width) {
     const scale = Math.max(winW / photoImg.width, winH / photoImg.height);
@@ -353,9 +354,9 @@ function drawLetterbox() {
 function drawStageBackground(g, s, e, reduce, dt) {
   ctx.save();
   const bg = ctx.createRadialGradient(W * 0.5, H * 0.34, 8, W * 0.5, H * 0.34, H * 1.05);
-  bg.addColorStop(0, '#2a0f55');
+  bg.addColorStop(0, C.hex2a0f55);
   bg.addColorStop(0.55, UI.colors.bg);
-  bg.addColorStop(1, '#05030c');
+  bg.addColorStop(1, C.hex05030c);
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, W, H);
 
@@ -393,9 +394,9 @@ function drawStageBackground(g, s, e, reduce, dt) {
   // dark strip below the play frame (near-black, matching the reference)
   const stripTop = H * UI.frame.bottom;
   const strip = ctx.createLinearGradient(0, stripTop, 0, H);
-  strip.addColorStop(0, '#16202f');
-  strip.addColorStop(0.45, '#111222');
-  strip.addColorStop(1, '#0b0a14');
+  strip.addColorStop(0, C.hex16202f);
+  strip.addColorStop(0.45, C.hex111222);
+  strip.addColorStop(1, C.hex0b0a14);
   ctx.fillStyle = strip;
   ctx.fillRect(0, stripTop, W, H - stripTop);
   ctx.restore();
@@ -487,7 +488,7 @@ function drawBoardBackdrop(g) {
   const drawFallback = () => {
     const s = Math.min(W, H) / 600;
     ctx.globalAlpha = op * 0.9;
-    ctx.fillStyle = '#ffffff';
+    ctx.fillStyle = C.hexffffff;
     ctx.beginPath();
     ctx.arc(cx, H * 0.44, 34 * s, 0, Math.PI * 2);
     ctx.fill();
@@ -633,7 +634,7 @@ function buildTunnel(e) {
   const x = c.getContext('2d');
   const vx = W / 2, vy = H * 0.34;
   const bg = x.createRadialGradient(vx, vy, 0, vx, vy, H * 0.95);
-  bg.addColorStop(0, '#2a0f55'); bg.addColorStop(0.45, th.stageA); bg.addColorStop(1, th.stageB);
+  bg.addColorStop(0, C.hex2a0f55); bg.addColorStop(0.45, th.stageA); bg.addColorStop(1, th.stageB);
   x.fillStyle = bg; x.fillRect(0, 0, W, H);
   // corridor: light strips converging on the vanishing point
   x.lineCap = 'round';
@@ -680,7 +681,7 @@ function drawTunnel(g, s, e, reduce, dt) {
       ctx.lineWidth = 2;
       ctx.beginPath(); ctx.moveTo(st.x * W, st.y * H); ctx.lineTo(st.x * W, (st.y + st.l) * H); ctx.stroke();
     }
-    ctx.fillStyle = '#ffffff';
+    ctx.fillStyle = C.hexffffff;
     for (const d of dust) {
       d.y -= d.v * dt; if (d.y < -0.02) { d.y = 1.02; d.x = Math.random(); }
       ctx.globalAlpha = 0.5;
@@ -851,9 +852,9 @@ function drawJudgeText(g, s, e) {
   if (p.rating === 'perfect') {
     // light metallic gradient
     const mg = ctx.createLinearGradient(0, -J.size / 2, 0, J.size / 2);
-    mg.addColorStop(0, '#ffffff');
-    mg.addColorStop(0.5, '#e9e9ee');
-    mg.addColorStop(1, '#9aa0a6');
+    mg.addColorStop(0, C.hexffffff);
+    mg.addColorStop(0.5, C.hexe9e9ee);
+    mg.addColorStop(1, C.hex9aa0a6);
     if (!reduce) { ctx.shadowColor = 'rgba(255,255,255,0.85)'; ctx.shadowBlur = 20; }
     ctx.fillStyle = mg;
     ctx.fillText(txt, 0, 0);
@@ -1013,8 +1014,8 @@ function drawHitLine(g, s, e) {
   const flash = Math.max(s.hitFlash, 0);
   ctx.save();
   ctx.shadowBlur = 20 + flash * 20;
-  ctx.shadowColor = flash > 0.1 ? '#ffffff' : UI.colors.cyan;
-  ctx.strokeStyle = flash > 0.1 ? '#ffffff' : UI.colors.cyan;
+  ctx.shadowColor = flash > 0.1 ? C.hexffffff : UI.colors.cyan;
+  ctx.strokeStyle = flash > 0.1 ? C.hexffffff : UI.colors.cyan;
   ctx.lineWidth = UI.frame.hitLineWidth + flash * 3;
   ctx.beginPath();
   ctx.moveTo(centerX - halfAtHit, hitLineY);
@@ -1048,7 +1049,7 @@ function drawTouchPads(g, s, e) {
     roundRect(ctx, x, y, padW, padH, 12);
     ctx.stroke();
     ctx.globalAlpha = 0.9;
-    ctx.fillStyle = '#ffffff';
+    ctx.fillStyle = C.hexffffff;
     ctx.font = `800 ${Math.max(14, padH * 0.34)}px system-ui, sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -1235,7 +1236,7 @@ function drawMeters(g, s, e) {
   }
   ctx.globalAlpha = 1;
   ctx.shadowBlur = 0;
-  ctx.fillStyle = '#ffffff';
+  ctx.fillStyle = C.hexffffff;
   ctx.font = `800 ${S.labelSize}px "Outfit", system-ui, sans-serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
@@ -1262,7 +1263,7 @@ function drawCountdown(g, s) {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.globalAlpha = 0.9;
-  ctx.fillStyle = '#fff';
+  ctx.fillStyle = C.hexffffff;
   ctx.shadowBlur = 30;
   ctx.shadowColor = ACCENT[theme];
   ctx.font = `900 ${Math.max(80, H * 0.25)}px system-ui, sans-serif`;
@@ -1284,7 +1285,7 @@ export function drawEditor(view) {
   ctx.save();
   applyStageTransform();
   ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.clip();
-  ctx.fillStyle = '#0a0c10';
+  ctx.fillStyle = C.hex0a0c10;
   ctx.fillRect(0, 0, W, H);
   const topPad = 40;
   const bottomPad = 60;
@@ -1303,7 +1304,7 @@ export function drawEditor(view) {
     const span = viewEnd - viewStart;
     ctx.save();
     ctx.globalAlpha = 0.5;
-    ctx.strokeStyle = '#4ade80';
+    ctx.strokeStyle = C.hex4ade80;
     ctx.beginPath();
     const mid = H / 2;
     const step = 2;
@@ -1351,7 +1352,7 @@ export function drawEditor(view) {
   }
   // cursor
   const cx = ((hoverTime - viewStart) / span) * W;
-  ctx.strokeStyle = '#06b6d4';
+  ctx.strokeStyle = C.hex06b6d4;
   ctx.lineWidth = 2;
   ctx.beginPath();
   ctx.moveTo(cx, topPad);
@@ -1360,7 +1361,7 @@ export function drawEditor(view) {
   // playhead
   if (view.playhead != null) {
     const px = ((view.playhead - viewStart) / span) * W;
-    ctx.strokeStyle = '#f9e300';
+    ctx.strokeStyle = C.hexf9e300;
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.moveTo(px, 0);
@@ -1395,7 +1396,7 @@ export function laneHitFx(lane, rating) {
   const l = leftHanded ? laneCount - 1 - lane : lane;
   const x = g.centerX + (-1 + (2 * l + 1) / laneCount) * g.halfAtHit;
   const th = THEMES[theme] || THEMES.neon;
-  particles.emit(x, g.hitLineY, rating === 'perfect' ? 18 : 11, rating === 'perfect' ? '#fde047' : th.tileA, 230, 0.5);
+  particles.emit(x, g.hitLineY, rating === 'perfect' ? 18 : 11, rating === 'perfect' ? C.hexfde047 : th.tileA, 230, 0.5);
 }
 
 export function laneMissFx() {}

@@ -1,3 +1,4 @@
+import { C } from './tokens.js';
 // Tiny mood state machine. The mood drives the mascot's face and its line of
 // encouragement. Subscribers (mascot, UI) react to changes.
 
@@ -11,11 +12,11 @@ export const MOODS = ['idle', 'happy', 'excited', 'sad', 'thinking'];
 export const PLAYER_MOODS = ['nezerewe', 'ituje', 'imbaraga', 'nitonze', 'mbabaye'];
 
 export const MOOD_META = {
-  nezerewe: { color: '#f2a24a', color2: '#ef6b5a', mascot: 'excited', i18n: 'moodHappy',    recommend: { energy: 'med',  minBpm: 90,  maxBpm: 150, sort: 'happy' } },
-  ituje:    { color: '#2fb6b6', color2: '#6fb7e8', mascot: 'happy',   i18n: 'moodCalm',     recommend: { energy: 'low',  minBpm: 0,   maxBpm: 105, sort: 'calm' } },
-  imbaraga: { color: '#d4469b', color2: '#f2a24a', mascot: 'excited', i18n: 'moodEnergetic',recommend: { energy: 'high', minBpm: 120, maxBpm: 999, sort: 'fast' } },
-  nitonze:  { color: '#5a9cf5', color2: '#dbe6ff', mascot: 'thinking',i18n: 'moodFocused',  recommend: { energy: 'med',  minBpm: 100, maxBpm: 135, sort: 'focus' } },
-  mbabaye:  { color: '#9b8fd6', color2: '#e0a6bd', mascot: 'sad',     i18n: 'moodDown',     recommend: { energy: 'low',  minBpm: 0,   maxBpm: 100, sort: 'soothe' } }
+  nezerewe: { color: C.hexf2a24a, color2: C.hexef6b5a, mascot: 'excited', i18n: 'moodHappy',    recommend: { energy: 'med',  minBpm: 90,  maxBpm: 150, sort: 'happy' } },
+  ituje:    { color: C.hex2fb6b6, color2: C.hex6fb7e8, mascot: 'happy',   i18n: 'moodCalm',     recommend: { energy: 'low',  minBpm: 0,   maxBpm: 105, sort: 'calm' } },
+  imbaraga: { color: C.hexd4469b, color2: C.hexf2a24a, mascot: 'excited', i18n: 'moodEnergetic',recommend: { energy: 'high', minBpm: 120, maxBpm: 999, sort: 'fast' } },
+  nitonze:  { color: C.hex5a9cf5, color2: C.hexdbe6ff, mascot: 'thinking',i18n: 'moodFocused',  recommend: { energy: 'med',  minBpm: 100, maxBpm: 135, sort: 'focus' } },
+  mbabaye:  { color: C.hex9b8fd6, color2: C.hexe0a6bd, mascot: 'sad',     i18n: 'moodDown',     recommend: { energy: 'low',  minBpm: 0,   maxBpm: 100, sort: 'soothe' } }
 };
 
 export function getMoodColor(id, second = false) {
