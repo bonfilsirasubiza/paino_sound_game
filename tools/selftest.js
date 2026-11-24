@@ -34,6 +34,25 @@ export async function run() {
     return { pass: missing.length === 0 && new Set(colors).size === colors.length, detail: 'keys=' + keys.length + ' missing=' + missing.length + ' colors=' + colors.join(',') };
   });
 
+  await test('shared shell navigation', async () => {
+    const bar = document.getElementById('app-topbar');
+    const nav = document.getElementById('app-bottomnav');
+    const title = bar ? bar.querySelector('.tb-title') : null;
+    g.ui.showScreen('menu-main');
+    const home = { bar: !!bar && !bar.hidden, nav: !!nav && !nav.hidden, active: document.querySelectorAll('.bottom-nav-btn.active').length };
+    g.ui.showScreen('menu-library');
+    const library = { title: title ? title.textContent : '', active: document.querySelectorAll('.bottom-nav-btn.active').length };
+    const allShellIds = ['menu-main', 'menu-library', 'menu-import', 'menu-editor', 'menu-settings', 'menu-calibration', 'menu-howtoplay', 'menu-shop', 'menu-roadmap', 'menu-leaderboard', 'menu-artist', 'menu-team', 'menu-privacy'];
+    const titled = allShellIds.filter((id) => { g.ui.showScreen(id); return !!bar && !!title && title.textContent.length > 0; }).length;
+    g.ui.showScreen('hud');
+    const hud = { bar: !!bar && bar.hidden, nav: !!nav && nav.hidden };
+    g.ui.showScreen('menu-main');
+    return {
+      pass: home.bar && home.nav && home.active === 1 && library.title === 'Isomero' && library.active === 1 && titled === allShellIds.length && hud.bar && hud.nav,
+      detail: `home=${home.bar}/${home.nav}/${home.active} library=${library.title}/${library.active} titled=${titled}/${allShellIds.length} hud=${hud.bar}/${hud.nav}`
+    };
+  });
+
   await test('chart parse .chart', async () => {
     const chart = `[Song]
 {

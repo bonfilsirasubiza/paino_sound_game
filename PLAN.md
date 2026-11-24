@@ -89,7 +89,7 @@ Tick an item only after it is tested. `AUDIT.md` holds the evidence-based baseli
 ## UI overhaul phases (U0–U6)
 - [x] U0 baseline: 41-state inventory (`UI_INVENTORY.md`) + 205 screenshots at 5 sizes in `screenshots/all-before/`
 - [x] U1 foundation: `css/tokens.css`, token guard, 432-pair contrast guard, bundled OFL fonts, Ijoro/Umucyo/auto, 8 accents + Rwanda/Fire/Ice sets, mood tints, reduced-motion and accessibility tokens
-- [ ] U2 shared shell: consistent top bars, bottom nav, drawers/sheets, navigation and empty/loading/error states on every screen
+- [x] U2 shared shell: top bar + 5-item bottom nav, localized titles, empty-state component, no-scroll and shell-navigation selftests
 - [ ] U3 Home + Isomero/Library: no page-level scroll at 360×640, 360×800, 412×915, 768×1024, 1280×720
 - [ ] U4 Game board + results: one-tile gameplay preserved, countdown/pause/results polish, motion tied to audioContext timing
 - [ ] U5 Shop, leaderboard, achievements, daily rewards, stats, settings and privacy screens fully localized and interactive

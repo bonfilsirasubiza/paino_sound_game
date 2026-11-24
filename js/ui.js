@@ -28,6 +28,31 @@ let selectedSong = null;
 let homeIndex = 0;
 let currentPlaylist = null;
 let toastTimer = null;
+let currentScreen = 'menu-main';
+
+const SHELL_TITLES = {
+  'menu-main': 'appName',
+  'menu-library': 'navLibrary',
+  'menu-import': 'import',
+  'menu-editor': 'editor',
+  'menu-settings': 'navSettings',
+  'menu-calibration': 'calibration',
+  'menu-howtoplay': 'howToPlay',
+  'menu-shop': 'navShop',
+  'menu-roadmap': 'roadmap',
+  'menu-leaderboard': 'navLeaderboard',
+  'menu-artist': 'artist',
+  'menu-team': 'team',
+  'menu-privacy': 'privacy'
+};
+
+const NAV_ITEMS = [
+  { id: 'menu-main', key: 'navHome', icon: 'home', go: () => goMain() },
+  { id: 'menu-library', key: 'navLibrary', icon: 'library', go: () => goLibrary() },
+  { id: 'menu-shop', key: 'navShop', icon: 'shop', go: () => goShop() },
+  { id: 'menu-leaderboard', key: 'navLeaderboard', icon: 'trophy', go: () => goLeaderboard() },
+  { id: 'menu-settings', key: 'navSettings', icon: 'gear', go: () => goSettings() }
+];
 
 function el(tag, props = {}, children = []) {
   const e = document.createElement(tag);
@@ -52,6 +77,63 @@ function el(tag, props = {}, children = []) {
 
 function clear(e) { while (e.firstChild) e.removeChild(e.firstChild); }
 
+function buildShell() {
+  const back = el('button', { type: 'button', class: 'tb-btn tb-back', html: ICONS.back, 'aria-label': i18n.t('back'), onClick: () => goMain() });
+  const title = el('div', { class: 'tb-title' });
+  const more = el('button', { type: 'button', class: 'tb-btn tb-more', html: ICONS.more, 'aria-label': i18n.t('more'), onClick: () => goMoreSheet() });
+  const bar = el('header', { id: 'app-topbar', class: 'app-topbar' }, [back, title, more]);
+  root.insertBefore(bar, root.firstChild);
+
+  const nav = el('nav', { id: 'app-bottomnav', class: 'app-bottomnav' });
+  const buttons = NAV_ITEMS.map((item) => {
+    const label = el('span', { class: 'bn-label' });
+    const button = el('button', {
+      type: 'button',
+      class: 'bottom-nav-btn',
+      dataset: { screen: item.id },
+      onClick: item.go
+    }, [el('span', { class: 'bn-icon', html: ICONS[item.icon] }), label]);
+    nav.appendChild(button);
+    return { item, button, label };
+  });
+  root.appendChild(nav);
+
+  dom.topbar = bar;
+  dom.topbarBack = back;
+  dom.topbarTitle = title;
+  dom.topbarMore = more;
+  dom.bottomnav = nav;
+  dom.navButtons = buttons;
+}
+
+function syncShell(id) {
+  currentScreen = id;
+  const shelled = Object.prototype.hasOwnProperty.call(SHELL_TITLES, id);
+  const navIds = NAV_ITEMS.map((n) => n.id);
+  dom.topbar.hidden = !shelled;
+  dom.bottomnav.hidden = !navIds.includes(id);
+  document.body.dataset.shell = shelled ? 'on' : 'off';
+  dom.topbarTitle.textContent = shelled ? i18n.t(SHELL_TITLES[id]) : '';
+  dom.topbarBack.hidden = id === 'menu-main' || navIds.includes(id);
+  dom.topbarMore.hidden = id === 'menu-editor';
+  dom.topbarBack.setAttribute('aria-label', i18n.t('back'));
+  dom.topbarMore.setAttribute('aria-label', i18n.t('more'));
+  dom.navButtons.forEach(({ item, button, label }) => {
+    label.textContent = i18n.t(item.key);
+    button.classList.toggle('active', id === item.id);
+    button.setAttribute('aria-label', i18n.t(item.key));
+  });
+}
+
+function stateView(kind, titleKey, bodyKey, action) {
+  const view = el('div', { class: 'state-view state-' + kind });
+  view.appendChild(el('div', { class: 'state-icon', html: kind === 'error' ? ICONS.warning : ICONS.library }));
+  view.appendChild(el('div', { class: 'state-title', text: i18n.t(titleKey) }));
+  if (bodyKey) view.appendChild(el('div', { class: 'state-body', text: i18n.t(bodyKey) }));
+  if (action) view.appendChild(el('button', { class: 'btn small', text: i18n.t(action.labelKey), onClick: action.onClick }));
+  return view;
+}
+
 // ---------------------------------------------------------------------------
 // Shared interactive card (Home, Isomero, Shop, ...).
 // Pointer spotlight, gentle 3D tilt, press ripple, hover lift, focus ring,
@@ -62,6 +144,9 @@ function clear(e) { while (e.firstChild) e.removeChild(e.firstChild); }
 function tick() { if (navigator.vibrate) { try { navigator.vibrate(8); } catch (e) {} } }
 
 export const ICONS = {
+  home:    '<svg viewBox="0 0 24 24" class="ic"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/></svg>',
+  back:    '<svg viewBox="0 0 24 24" class="ic"><path d="M20 12H4"/><path d="M11 5l-7 7 7 7"/></svg>',
+  warning: '<svg viewBox="0 0 24 24" class="ic"><path d="M12 3l10 18H2Z"/><path d="M12 9v5M12 17h.01"/></svg>',
   library: '<svg viewBox="0 0 24 24" class="ic ic-note"><path d="M9 18V6l10-2v12"/><circle cx="6" cy="18" r="3"/><circle cx="16" cy="16" r="3"/></svg>',
   shop:    '<svg viewBox="0 0 24 24" class="ic ic-bounce"><path d="M4 7h16l-1.5 12H5.5L4 7Z"/><path d="M8 7a4 4 0 0 1 8 0"/></svg>',
   trophy:  '<svg viewBox="0 0 24 24" class="ic ic-shine"><path d="M7 4h10v4a5 5 0 0 1-10 0V4Z"/><path d="M7 6H4v2a3 3 0 0 0 3 3M17 6h3v2a3 3 0 0 1-3 3M10 18h4M9 20h6"/></svg>',
@@ -253,6 +338,8 @@ export function init(opts) {
   };
   input.setBindings(settings.bindings || undefined);
   window.__ishemaBindings = input.getBindings();
+  buildShell();
+  syncShell('menu-main');
   buildMain();
   buildLibrary();
   buildImport();
@@ -271,6 +358,7 @@ export function init(opts) {
   window.addEventListener('i18n:change', () => {
     buildMain(); buildLibrary(); buildImport(); buildSettings(); buildCalibration(); buildHowToPlay(); buildPause(); buildResults();
     buildShop(); buildRoadmap(); buildLeaderboard(); buildArtist(); buildPrivacy();
+    syncShell(currentScreen);
     if (callbacks.onLanguageChange) callbacks.onLanguageChange();
   });
 }
@@ -288,6 +376,7 @@ export function showScreen(id) {
   const target = dom[id] || document.getElementById(id);
   if (target) target.classList.add('active');
   document.body.classList.toggle('playing', id === 'hud');
+  syncShell(id);
   if (id !== 'menu-editor' && editor.isOpen()) editor.close();
 }
 
@@ -749,7 +838,7 @@ function renderSongGrid() {
   let songs = tabSongs(filter.tab);
   songs = applySort(songs, filter.sort, profile);
   if (!songs.length) {
-    dom.songGrid.appendChild(el('div', { class: 'notice', text: i18n.t('noSongs'), style: { gridColumn: '1 / -1' } }));
+    dom.songGrid.appendChild(stateView('empty', 'stateEmptyTitle', 'noSongs', { labelKey: 'navImport', onClick: () => goImport() }));
     return;
   }
   songs.forEach((song, i) => {
@@ -1786,7 +1875,7 @@ async function buildLeaderboard(backTo = 'menu-main') {
 
   const rows = await progress.getLocalLeaderboard(20);
   if (!rows.length) {
-    panel.appendChild(el('div', { class: 'notice', text: i18n.t('leaderboardEmpty') }));
+    panel.appendChild(stateView('empty', 'stateEmptyTitle', 'leaderboardEmpty', { labelKey: 'play', onClick: () => goMain() }));
   } else {
     const table = el('div', { class: 'lb-table' });
     rows.forEach((r) => {
