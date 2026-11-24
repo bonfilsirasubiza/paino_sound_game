@@ -1651,6 +1651,7 @@ function buildPause() {
   clear(dom.pause);
   const panel = el('div', { class: 'overlay-panel' });
   panel.appendChild(el('h2', { style: { marginBottom: '1rem' }, text: i18n.t('pause') }));
+  panel.appendChild(rangeField(i18n.t('tileSpeed'), settings.noteSpeed, 1, 5, 1, (v) => { settings.noteSpeed = v; save(); }));
   const col = el('div', { class: 'col' });
   col.appendChild(el('button', { class: 'btn primary', text: i18n.t('resume'), onClick: () => callbacks.onResume && callbacks.onResume() }));
   col.appendChild(el('button', { class: 'btn', text: i18n.t('restart'), onClick: () => callbacks.onRestart && callbacks.onRestart() }));
@@ -1664,15 +1665,34 @@ function buildPause() {
 /* ============ RESULTS ============ */
 function buildResults() {
   clear(dom.results);
-  dom.resultsPanel = el('div', { class: 'panel', style: { maxWidth: '520px' } });
+  dom.resultsPanel = el('div', { class: 'panel results-panel', style: { maxWidth: '520px' } });
   dom.results.appendChild(dom.resultsPanel);
+}
+
+function celebrate(panel, fail) {
+  if (fail || !panel || document.body.classList.contains('reduce-fx')) return;
+  const burst = el('div', { class: 'result-confetti' });
+  burst.setAttribute('aria-hidden', 'true');
+  for (let i = 0; i < 18; i++) {
+    const bit = el('i');
+    bit.style.setProperty('--x', (4 + i * 5.4) + '%');
+    bit.style.setProperty('--d', (1100 + (i % 5) * 190) + 'ms');
+    bit.style.setProperty('--r', (i * 47) + 'deg');
+    burst.appendChild(bit);
+  }
+  panel.appendChild(burst);
+  setTimeout(() => burst.remove(), 2100);
 }
 
 export function showResults(results, info = {}) {
   clear(dom.resultsPanel);
+  dom.resultsPanel.classList.toggle('result-fail', !!results.fail);
+  dom.resultsPanel.classList.toggle('result-win', !results.fail);
   const title = results.fail ? i18n.t('failed') : i18n.t('completed');
   dom.resultsPanel.appendChild(el('h2', { style: { textAlign: 'center', marginBottom: '0.5rem' }, text: title }));
   dom.resultsPanel.appendChild(el('div', { style: { textAlign: 'center', opacity: '0.75', marginBottom: '0.6rem' }, text: (results.song ? results.song.title : '') + '  •  ' + i18n.t(results.difficulty) }));
+  dom.resultsPanel.appendChild(el('div', { class: 'result-note', text: i18n.t(results.fail ? 'mascotTryAgain' : 'mascotNice') }));
+  celebrate(dom.resultsPanel, !!results.fail);
 
   // mascot reacts to the grade
   const moodInfo = moodFromResults(results);

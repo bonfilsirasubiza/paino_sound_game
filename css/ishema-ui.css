@@ -2221,5 +2221,44 @@ body[data-shell="on"] .screen.active > .panel {
 .state-error .state-icon { color: var(--danger); background: color-mix(in srgb, var(--danger) 16%, transparent); }
 .state-loading .state-icon { animation: icspin 1s linear infinite; }
 
+.results-panel {
+  position: relative;
+  overflow: hidden;
+}
+.results-panel.result-fail { border-color: color-mix(in srgb, var(--danger) 55%, var(--surface-brd)); }
+.results-panel.result-win { border-color: color-mix(in srgb, var(--accent) 45%, var(--surface-brd)); }
+.result-note {
+  margin: 0 auto var(--space-3);
+  text-align: center;
+  font-family: var(--font-access);
+  font-size: var(--fs-small);
+  color: var(--ink-dim);
+}
+.result-confetti {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  border-radius: inherit;
+}
+.result-confetti i {
+  position: absolute;
+  top: 0;
+  left: var(--x);
+  width: 6px;
+  height: 12px;
+  border-radius: 2px;
+  background: var(--accent);
+  opacity: 0;
+  animation: confetti-fall var(--d) linear infinite;
+}
+.result-confetti i:nth-child(3n) { background: var(--mood); }
+.result-confetti i:nth-child(3n + 1) { background: var(--accent-3); }
+@keyframes confetti-fall {
+  from { transform: translateY(-20px) rotate(var(--r)); opacity: 0.9; }
+  to { transform: translateY(1000px) rotate(calc(var(--r) + 720deg)); opacity: 0; }
+}
+
 body.reduce-fx .bottom-nav-btn { transition: none; }
 body.reduce-fx .state-loading .state-icon { animation: none; }
+body.reduce-fx .result-confetti { display: none; }

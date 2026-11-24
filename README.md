@@ -275,7 +275,7 @@ tools/
   headless_test.mjs   zero-dependency Chrome DevTools Protocol test harness
   validate_charts.mjs validate charts in a real headless browser
   validate_all.js     combined validation
-  selftest.js         in-page self-test suite (18 checks)
+  selftest.js         in-page self-test suite (23 checks)
   selftest_g.js       Phase G integration suite (import/BPM/charts, 9 checks)
   selftest_net.js     offline / no-external-request audit
   selftest_autoplay_all.js  autoplay every song x difficulty

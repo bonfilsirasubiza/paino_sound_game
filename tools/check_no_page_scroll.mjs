@@ -111,7 +111,11 @@ async function main() {
     const failures = [];
     for (const [name, nav] of STATES) {
       await send('Runtime.evaluate', { expression: nav, returnByValue: true });
-      await sleep(180);
+      for (let i = 0; i < 20; i++) {
+        const ready = await send('Runtime.evaluate', { expression: "!!(document.querySelector('.screen.active') && document.querySelector('.screen.active').firstElementChild)", returnByValue: true });
+        if (ready.result && ready.result.value) break;
+        await sleep(100);
+      }
       const r = await send('Runtime.evaluate', { expression: EXPR, returnByValue: true });
       const info = JSON.parse(r.result.value);
       const overflow = Math.max(info.docH, info.bodyH, info.activeH) - info.innerH;

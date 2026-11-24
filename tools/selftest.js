@@ -76,6 +76,20 @@ export async function run() {
     };
   });
 
+  await test('results and pause polish', async () => {
+    const base = { song: { title: 'Test' }, difficulty: 'normal', grade: 'S', stars: 5, score: 1200, accuracy: 98.2, maxCombo: 12, perfect: 12, good: 0, miss: 0, lives: 3, livesMax: 3, gameMode: 'lives' };
+    g.ui.showResults(base, { isBest: true, coinsEarned: 20, hasPlaylist: true });
+    const panel = document.querySelector('#results .results-panel');
+    const win = !!panel && panel.classList.contains('result-win') && panel.querySelectorAll('.result-confetti i').length === 18 && !!panel.querySelector('.result-note');
+    g.ui.showResults({ ...base, fail: true, grade: 'F', stars: 0, score: 0, accuracy: 42.1, perfect: 4, good: 2, miss: 10 }, {});
+    const fail = !!panel && panel.classList.contains('result-fail') && panel.querySelectorAll('.result-confetti i').length === 0;
+    g.ui.goPause();
+    const speed = document.querySelector('#pause-menu input[type="range"]');
+    const pause = !!speed && Number(speed.min) === 1 && Number(speed.max) === 5;
+    g.ui.goHud();
+    return { pass: win && fail && pause, detail: `win=${win} fail=${fail} pauseSpeed=${pause}` };
+  });
+
   await test('chart parse .chart', async () => {
     const chart = `[Song]
 {

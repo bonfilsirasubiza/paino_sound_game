@@ -1,7 +1,9 @@
 import { C } from './tokens.js';
+import { withAlpha } from './contrast.js';
 import * as particles from './particles.js';
 import { CONFIG } from './config.js';
 import { UI } from './ui-config.js';
+import * as i18n from './i18n.js';
 
 // Portrait stage: logical drawing space is always UI.stage (430x860). The canvas
 // is scaled to fit the window height and centred; the leftover side area shows a
@@ -1259,15 +1261,35 @@ function drawProgressBar(g, s) {
 function drawCountdown(g, s) {
   const n = Math.ceil(-s.songTime);
   if (n <= 0) return;
+  const reduce = typeof document !== 'undefined' && document.body && document.body.classList.contains('reduce-fx');
+  const cx = W / 2;
+  const cy = H * 0.42;
+  const pulse = reduce ? 1 : 1 + Math.sin(performance.now() / 180) * 0.03;
+  const radius = Math.min(W, H) * 0.16 * pulse;
+  const fraction = 1 - ((-s.songTime % 1) + 1) % 1;
   ctx.save();
+  ctx.lineWidth = Math.max(4, H * 0.007);
+  ctx.strokeStyle = withAlpha(C.hexffffff, 0.18);
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.strokeStyle = ACCENT[theme] || C.hex22d3ee;
+  ctx.lineCap = 'round';
+  ctx.shadowBlur = 18;
+  ctx.shadowColor = ctx.strokeStyle;
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * fraction);
+  ctx.stroke();
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.globalAlpha = 0.9;
+  ctx.globalAlpha = 0.95;
   ctx.fillStyle = C.hexffffff;
   ctx.shadowBlur = 30;
-  ctx.shadowColor = ACCENT[theme];
-  ctx.font = `900 ${Math.max(80, H * 0.25)}px system-ui, sans-serif`;
-  ctx.fillText(String(n), W / 2, H * 0.45);
+  ctx.font = `900 ${Math.max(80, H * 0.25)}px Outfit, system-ui, sans-serif`;
+  ctx.fillText(String(n), cx, cy);
+  ctx.shadowBlur = 0;
+  ctx.font = `700 ${Math.max(13, H * 0.024)}px Outfit, system-ui, sans-serif`;
+  ctx.fillText(i18n.t('getReady'), cx, cy + radius + H * 0.055);
   ctx.restore();
 }
 
