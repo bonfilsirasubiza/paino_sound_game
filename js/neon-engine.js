@@ -220,6 +220,7 @@ export function createNeonEngine(opts = {}) {
       rating: null,
       hit: false,
       missed: false,
+      wrongLane: false,
       lateClosed: false,
       reported: false,
       spawnedAt: spawned
@@ -330,11 +331,27 @@ export function createNeonEngine(opts = {}) {
       out.judgement = { type: 'stray', lane: l, tile: null, offsetMs: null, rating: null };
       return out;
     }
+    const delta = t - tile.targetTime;
     if (tile.lane !== l) {
-      out.judgement = { type: 'stray', lane: l, tile, offsetMs: null, rating: null };
+      // Wrong lane inside the hit window: the beat was played but on the wrong
+      // lane. It costs exactly one miss for this tile and the tile closes, so
+      // the chart never gives this beat a second tile or a second chance.
+      if (delta >= -windows.good && delta <= windows.good) {
+        tile.wrongLane = true;
+        tile.missed = true;
+        tile.lateClosed = true;
+        misses++;
+        const miss = {
+          type: 'miss', rating: 'miss', lane: tile.lane, tile,
+          offsetMs: delta * 1000, reason: 'wrongLane', wrongLane: l
+        };
+        out.events.push(miss);
+        out.judgement = { type: 'wrongLane', lane: l, tile, offsetMs: delta * 1000, rating: 'miss' };
+        return out;
+      }
+      out.judgement = { type: 'stray', lane: l, tile, offsetMs: delta * 1000, rating: null };
       return out;
     }
-    const delta = t - tile.targetTime;
     const abs = Math.abs(delta);
     if (delta < -windows.good) {
       // Too early: the tile stays for a later on-beat tap.

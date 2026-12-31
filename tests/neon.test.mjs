@@ -251,20 +251,17 @@ test('one tap counts once, only for the live tile, in its lane', () => {
   const first = spawnFirst(engine);
   const wrongLane = (first.lane + 1) % 4;
   const wrong = engine.press(wrongLane, first.targetTime);
-  assert.equal(wrong.judgement.type, 'stray');
+  // Wrong lane inside the hit window: exactly one miss for this beat.
+  assert.equal(wrong.judgement.type, 'wrongLane');
+  assert.equal(wrong.events.filter((e) => e.type === 'miss').length, 1);
+  assert.equal(engine.misses, 1);
   assert.equal(engine.active, first);
   assert.equal(engine.hits, 0);
-
-  const hit = engine.press(first.lane, first.targetTime);
-  assert.equal(hit.judgement.type, 'hit');
-  assert.equal(engine.hits, 1);
-  // the hit tile is still sliding off, but the next tile has not started
-  assert.equal(engine.liveCount, 1);
-  assert.equal(engine.active, first);
-  assert.equal(engine.spawned, 1);
-  const again = engine.press(first.lane, first.targetTime + 0.001);
-  assert.notEqual(again.judgement.type, 'hit');
-  assert.equal(engine.hits, 1);
+  // The tile closes after the wrong-lane miss: this beat cannot score now.
+  const late = engine.press(first.lane, first.targetTime);
+  assert.notEqual(late.judgement.type, 'hit');
+  assert.equal(engine.hits, 0);
+  assert.equal(engine.misses, 1);
 
   // after it leaves, the next tile starts, on a different lane, with full travel
   engine.tick(first.exitTime);
@@ -273,7 +270,17 @@ test('one tap counts once, only for the live tile, in its lane', () => {
   assert.notEqual(second.lane, first.lane);
   assert.ok(second.spawnTime >= first.exitTime - 1e-9);
   assert.ok(near(second.spawnTime, second.targetTime - engine.travelTime));
-  assert.equal(engine.press(first.lane, second.spawnTime + 0.001).judgement.type, 'stray');
+
+  // A tap counts once, only for the live tile, in its lane.
+  const hit = engine.press(second.lane, second.targetTime);
+  assert.equal(hit.judgement.type, 'hit');
+  assert.equal(engine.hits, 1);
+  // the hit tile is still sliding off, but the next tile has not started
+  assert.equal(engine.liveCount, 1);
+  assert.equal(engine.active, second);
+  assert.equal(engine.spawned, 2);
+  const again = engine.press(second.lane, second.targetTime + 0.001);
+  assert.notEqual(again.judgement.type, 'hit');
   assert.equal(engine.hits, 1);
 });
 
@@ -399,12 +406,11 @@ test('early or late taps do not shift the chart', () => {
       const late = sloppy.press(t2.lane, t2.targetTime + 0.12);
       assert.equal(late.judgement.type, 'hit');
     } else if (i === 3) {
-      // hold tile missed completely: tap the wrong lane only
-      sloppy.press((t2.lane + 1) % 4, t2.targetTime);
-      assert.equal(sloppy.press(t2.lane, t2.targetTime).judgement.type, 'hit');
-      // second press on the held tile does nothing; release early ends it as a miss
-      assert.equal(sloppy.press(t2.lane, t2.targetTime + 0.01).judgement.type, 'stray');
-      sloppy.release(t2.lane, t2.targetTime + 0.05);
+      // hold tile missed completely: wrong lane inside the hit window
+      const wrong = sloppy.press((t2.lane + 1) % 4, t2.targetTime);
+      assert.equal(wrong.judgement.type, 'wrongLane');
+      // the beat is closed after the wrong-lane miss, so the right lane cannot score it
+      assert.notEqual(sloppy.press(t2.lane, t2.targetTime).judgement.type, 'hit');
     } else {
       sloppy.press(t2.lane, t2.targetTime - 0.05);
     }
@@ -779,4 +785,40 @@ test('pause freezes a hold tile and resume continues to its end', () => {
   assert.equal(engine.misses, 0);
   engine.tick(hold.exitTime);
   assert.equal(engine.active.index, 4);
+});
+
+test('one beat, one tile: every beat is used once, targets only increase, nothing replays', () => {
+  // Includes a duplicate beat, beats that are too close to reach, and a gap.
+  const beats = [0.25, 0.5, 0.75, 1.0, 1.25, 2.0, 2.0, 2.4, 2.9, 3.0, 3.6, 4.2, 5.0, 5.5, 6.0];
+  const clean = Array.from(new Set(beats));
+  for (const mode of ['hit', 'miss', 'wrongLane']) {
+    const engine = createNeonEngine({
+      bpm: 120, offset: 0, rng: mulberry32(21), beats, maxTargetTime: 6.0
+    });
+    engine.mount();
+    const seen = new Set();
+    const targets = [];
+    for (let t = -2; t <= 9; t += 0.02) {
+      engine.tick(t);
+      const tile = engine.active;
+      if (tile && !seen.has(tile.index)) {
+        seen.add(tile.index);
+        targets.push(tile.targetTime);
+        assert.ok(tile.targetTime <= 6.0 + 1e-9, 'tile target stays inside the song');
+      }
+      if (tile && mode !== 'miss' && t >= tile.targetTime) {
+        if (mode === 'hit') engine.press(tile.lane, t);
+        else engine.press((tile.lane + 1) % 4, t);
+      }
+    }
+    // every spawned tile is a different chart beat, in increasing time order
+    assert.equal(engine.spawned, targets.length, 'one tile per spawned beat');
+    assert.equal(new Set(targets).size, targets.length, 'no beat gets two tiles');
+    for (let i = 1; i < targets.length; i++) {
+      assert.ok(targets[i] > targets[i - 1] + 1e-9, 'targets strictly increase for ' + mode);
+    }
+    for (const tt of targets) assert.ok(clean.some((b) => near(b, tt)), 'target comes from the chart beats');
+    assert.ok(targets.length >= 2, 'several tiles spawned for ' + mode);
+    if (mode !== 'hit') assert.ok(engine.misses >= 1, 'misses recorded for ' + mode);
+  }
 });

@@ -14,12 +14,15 @@ let _paused = false;
 let _startCtx = 0;
 let _startOffset = 0;
 let _buffer = null;
+let _musicVol = 0.8;
+let _fadeToken = 0;
+let _interruptHandler = null;
 
 const demoCache = new Map();
 
 export function getContext() {
   if (!ctx) {
-    ctx = new AC();
+    ctx = new AC({ latencyHint: 'interactive' });
     masterGain = ctx.createGain();
     musicGain = ctx.createGain();
     sfxGain = ctx.createGain();
@@ -27,14 +30,28 @@ export function getContext() {
     sfxGain.connect(masterGain);
     masterGain.connect(ctx.destination);
     masterGain.gain.value = 1;
+    musicGain.gain.value = _musicVol;
+    // A phone interruption (incoming call, another app taking audio) changes
+    // the context state without a user pause. Tell the game so it can show
+    // Pause and resume from the same song position afterwards.
+    ctx.onstatechange = () => {
+      if (ctx.state !== 'running' && _playing && !_paused && _interruptHandler) {
+        try { _interruptHandler(ctx.state); } catch (e) { /* ignore */ }
+      }
+    };
   }
   return ctx;
 }
 
+export function setInterruptHandler(fn) { _interruptHandler = typeof fn === 'function' ? fn : null; }
+
 export function unlock() {
   const c = getContext();
+  // A paused game is in control of the audio context: the first key press of
+  // a session (for example Escape to pause) must not resume it by accident.
+  if (_paused) { unlocked = true; return Promise.resolve(); }
   if (c.state === 'suspended') {
-    return c.resume().then(() => { unlocked = true; });
+    return c.resume().then(() => { unlocked = true; }, () => { unlocked = true; });
   }
   unlocked = true;
   return Promise.resolve();
@@ -43,7 +60,16 @@ export function unlock() {
 export function isUnlocked() { return unlocked; }
 export function getState() { return getContext().state; }
 
-export function setMusicVolume(v) { getContext(); musicGain.gain.value = Math.max(0, Math.min(1, v)); }
+export function setMusicVolume(v) {
+  getContext();
+  _musicVol = Math.max(0, Math.min(1, Number(v) || 0));
+  if (!_src || _src.__muted) return;
+  try {
+    const now = ctx.currentTime;
+    musicGain.gain.cancelScheduledValues(now);
+    musicGain.gain.setValueAtTime(_musicVol, now);
+  } catch (e) { /* ignore */ }
+}
 export function setSfxVolume(v) { getContext(); sfxGain.gain.value = Math.max(0, Math.min(1, v)); }
 export function getMusicVolume() { return musicGain ? musicGain.gain.value : 0.8; }
 
@@ -55,10 +81,16 @@ export function now() { return getContext().currentTime; }
 export function startSong(buffer, offset = 0, delay = 0, opts = {}) {
   const c = getContext();
   stopSource();
+  _fadeToken++;
   _buffer = buffer;
   const when = c.currentTime + Math.max(0, delay);
   _src = c.createBufferSource();
   _src.buffer = buffer;
+  _src.__muted = !!opts.muted;
+  try {
+    musicGain.gain.cancelScheduledValues(c.currentTime);
+    musicGain.gain.setValueAtTime(opts.muted ? 0 : _musicVol, c.currentTime);
+  } catch (e) { /* ignore */ }
   if (opts.muted) {
     const silent = c.createGain();
     silent.gain.value = 0;
@@ -72,6 +104,34 @@ export function startSong(buffer, offset = 0, delay = 0, opts = {}) {
   _startOffset = Math.max(0, offset);
   _playing = true;
   _paused = false;
+}
+
+// Fade the music out over `seconds`, then stop the source. Used when the
+// player loses the last heart and when the song ends. Never touches a song
+// that was started after the fade began.
+export function fadeOutSong(seconds = 0.6) {
+  if (!_src) return;
+  const c = getContext();
+  const now = c.currentTime;
+  const f = Math.max(0.02, Number(seconds) || 0.6);
+  const src = _src;
+  const token = ++_fadeToken;
+  _playing = false;
+  _paused = false;
+  _src = null;
+  try {
+    const g = musicGain.gain;
+    g.cancelScheduledValues(now);
+    g.setValueAtTime(Math.max(0.0001, g.value), now);
+    g.linearRampToValueAtTime(0.0001, now + f);
+  } catch (e) { /* ignore */ }
+  try { src.stop(now + f + 0.02); } catch (e) { /* already stopped */ }
+  const restore = () => {
+    if (token !== _fadeToken) return;
+    try { musicGain.gain.cancelScheduledValues(c.currentTime); musicGain.gain.setValueAtTime(_musicVol, c.currentTime); } catch (e) { /* ignore */ }
+  };
+  src.onended = () => { try { src.disconnect(); } catch (e) { /* ignore */ } restore(); };
+  if (typeof setTimeout === 'function') setTimeout(restore, (f + 0.25) * 1000);
 }
 
 /* ---------- beat-by-beat segments ---------- */
@@ -117,6 +177,7 @@ export function stopSegment(handle, fade = 0.06) {
 }
 
 export function stopSource() {
+  _fadeToken++;
   if (_src) {
     try { _src.onended = null; _src.stop(0); } catch (e) {}
     try { _src.disconnect(); } catch (e) {}
@@ -124,23 +185,36 @@ export function stopSource() {
   }
   _playing = false;
   _paused = false;
+  if (ctx) {
+    try {
+      musicGain.gain.cancelScheduledValues(ctx.currentTime);
+      musicGain.gain.setValueAtTime(_musicVol, ctx.currentTime);
+    } catch (e) { /* ignore */ }
+  }
 }
 
 export function pauseSong() {
   if (!_playing || _paused) return;
   const c = getContext();
+  _paused = true;
   if (c.state === 'running') {
-    c.suspend();
-    _paused = true;
+    try {
+      const p = c.suspend();
+      if (p && p.catch) p.catch(() => {});
+    } catch (e) { /* ignore */ }
   }
 }
 
 export function resumeSong() {
   const c = getContext();
-  if (c.state === 'suspended') {
-    c.resume();
-  }
   _paused = false;
+  if (c.state !== 'running') {
+    try {
+      const p = c.resume();
+      if (p && p.then) return p.then(() => {}, () => {});
+    } catch (e) { /* ignore */ }
+  }
+  return Promise.resolve();
 }
 
 export function isPlaying() { return _playing && !_paused; }

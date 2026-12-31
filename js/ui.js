@@ -500,8 +500,54 @@ export function showToast(msg, ms = 2200) {
   toastTimer = setTimeout(() => dom.toast.classList.remove('active'), ms);
 }
 
-export function showLoading(on) {
-  dom.loading.classList.toggle('active', !!on);
+let loadUi = null;
+
+// Loading overlay. showLoading(false) hides it. showLoading(true, opts) shows
+// a panel with a label and a progress bar (opts.label, opts.progress 0..1).
+// With opts.error it shows the message and a Retry button (opts.onRetry).
+export function showLoading(on, opts = {}) {
+  const box = dom.loading;
+  if (!box) return;
+  if (!on) {
+    box.classList.remove('active');
+    clear(box);
+    loadUi = null;
+    return;
+  }
+  box.classList.add('active');
+  if (!loadUi || loadUi.box !== box) {
+    clear(box);
+    const label = el('div', { class: 'load-label' });
+    const bar = el('div', { class: 'load-bar', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': '0' });
+    const fill = el('div', { class: 'load-fill' });
+    bar.appendChild(fill);
+    const pct = el('div', { class: 'load-pct' });
+    const msg = el('div', { class: 'load-error', hidden: true });
+    const btn = el('button', { type: 'button', class: 'btn primary load-retry', text: i18n.t('retry'), hidden: true });
+    const panel = el('div', { class: 'load-box', role: 'status', 'aria-live': 'polite' }, [label, bar, pct, msg, btn]);
+    box.appendChild(panel);
+    loadUi = { box, panel, label, bar, fill, pct, msg, btn };
+  }
+  if (opts.label != null) loadUi.label.textContent = opts.label;
+  else if (!loadUi.label.textContent) loadUi.label.textContent = i18n.t('loading');
+  const pctVal = Math.round(Math.max(0, Math.min(1, Number(opts.progress) || 0)) * 100);
+  if (opts.progress != null) {
+    loadUi.fill.style.width = pctVal + '%';
+    loadUi.pct.textContent = pctVal + '%';
+    loadUi.bar.setAttribute('aria-valuenow', String(pctVal));
+  }
+  const error = !!opts.error;
+  loadUi.panel.classList.toggle('is-error', error);
+  loadUi.bar.hidden = error;
+  loadUi.pct.hidden = error;
+  loadUi.msg.hidden = !error;
+  loadUi.btn.hidden = !error;
+  if (error) {
+    loadUi.msg.textContent = String(opts.error);
+    loadUi.btn.onclick = typeof opts.onRetry === 'function' ? opts.onRetry : null;
+  } else {
+    loadUi.btn.onclick = null;
+  }
 }
 
 /* ============ MAIN MENU (HOME) ============ */
@@ -1277,8 +1323,9 @@ function selectSong(song) {
   library.stopPreview();
   selectedSong = song;
   renderSongGrid();
+  // previewSong stops itself after 10 s with its own token, so it can never
+  // stop the game music later.
   library.previewSong(song).catch(() => {});
-  setTimeout(() => library.stopPreview(), 10000);
 }
 
 function renderDetailBar(song) {
@@ -1783,23 +1830,11 @@ function buildSettings() {
   wrap.appendChild(el('div', { class: 'muted', style: { marginBottom: '0.4rem' }, text: i18n.t('neonNote') }));
   wrap.appendChild(rangeField(i18n.t('musicVolume'), settings.musicVolume, 0, 1, 0.05, (v) => { settings.musicVolume = v; audio.setMusicVolume(v); save(); }, true));
   wrap.appendChild(rangeField(i18n.t('effectsVolume'), settings.sfxVolume, 0, 1, 0.05, (v) => { settings.sfxVolume = v; audio.setSfxVolume(v); save(); }, true));
-  wrap.appendChild(rangeField(i18n.t('audioOffset'), settings.audioOffset, -300, 300, 5, (v) => { settings.audioOffset = v; save(); }));
+  wrap.appendChild(rangeField(i18n.t('audioOffset'), settings.audioOffset, -400, 400, 5, (v) => { settings.audioOffset = v; save(); }));
+  wrap.appendChild(el('div', { class: 'muted', style: { marginTop: '-0.2rem', fontSize: 'var(--fs-caption)' }, text: i18n.t('audioOffsetHint') }));
 
   wrap.appendChild(toggleField(i18n.t('noFail'), settings.noFail, (v) => { settings.noFail = v; save(); }));
 
-  // tap sound: beat-by-beat segments, or the whole song
-  const soundRow = el('div', { class: 'row between' });
-  soundRow.appendChild(el('span', { text: i18n.t('soundMode') }));
-  const soundBtns = el('div', { class: 'row theme-btns' });
-  [['beat', 'soundBeat'], ['full', 'soundFull']].forEach(([val, key]) => {
-    soundBtns.appendChild(el('button', {
-      class: 'btn small' + ((settings.soundMode || 'beat') === val ? ' active' : ''), text: i18n.t(key), 'data-sound': val,
-      onClick: () => { settings.soundMode = val; save(); buildSettings(); }
-    }));
-  });
-  soundRow.appendChild(soundBtns);
-  wrap.appendChild(soundRow);
-  wrap.appendChild(el('div', { class: 'muted', style: { marginTop: '-0.2rem', fontSize: 'var(--fs-caption)' }, text: i18n.t('soundModeHint') }));
   wrap.appendChild(toggleField(i18n.t('leftHanded'), settings.leftHanded, (v) => { settings.leftHanded = v; save(); }));
   wrap.appendChild(toggleField(i18n.t('showFPS'), settings.showFPS, (v) => { settings.showFPS = v; save(); }));
   wrap.appendChild(toggleField(i18n.t('reduceEffects'), settings.reduceEffects, (v) => { settings.reduceEffects = v; save(); }));

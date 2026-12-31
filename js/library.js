@@ -12,6 +12,8 @@ export const VIDEO_RE = /\.(mp4|m4v|mov|webm|ogv)$/i;
 let library = [];
 let previewStop = null;
 let previewSongId = null;
+let previewToken = 0;
+const bufferCache = new Map(); // decoded songs kept in memory for instant replays
 
 export function getLibrary() { return library; }
 
@@ -445,42 +447,138 @@ export function getSongById(id) {
 }
 
 /* ---------- preview ---------- */
+// The preview stop timer is tied to one preview token. Starting a game calls
+// stopPreview(), which invalidates the token, so an old preview timer or a
+// slow preview load can never stop the song that is playing in the game.
 export async function previewSong(song) {
   stopPreview();
+  const token = ++previewToken;
   const buf = await getSongBuffer(song);
-  if (!buf) return false;
+  if (!buf || token !== previewToken) return false;
   const dur = buf.duration;
   const start = dur > 14 ? Math.min(8, dur - 10) : 0;
   audio.startSong(buf, start, 0);
   previewSongId = song.id;
-  previewStop = setTimeout(() => { audio.stopSource(); previewSongId = null; }, 10000);
+  previewStop = setTimeout(() => { if (token === previewToken) stopPreview(); }, 10000);
   return true;
 }
 
 export function stopPreview() {
+  previewToken++;
   if (previewStop) { clearTimeout(previewStop); previewStop = null; }
+  const was = previewSongId;
   previewSongId = null;
-  audio.stopSource();
+  if (was) audio.stopSource();
 }
 
 export function isPreviewing(song) { return previewSongId === song.id; }
 
-/* ---------- buffer retrieval ---------- */
-export async function getSongBuffer(song) {
+/* ---------- buffer retrieval, loading progress and cache ---------- */
+function audioKey(song) {
+  if (!song) return '';
+  if (song.source === 'demo') return 'demo:' + song.demoIndex;
+  if (song.source === 'db') return 'db:' + (song.dbId != null ? song.dbId : song.id);
+  return 'url:' + (song.path || song.id || song.title);
+}
+
+function reportProgress(onProgress, pct, stage) {
+  try { onProgress(Math.max(0, Math.min(1, pct)), stage); } catch (e) { /* ignore */ }
+}
+
+// Download with byte progress. Returns the full file as an ArrayBuffer.
+async function fetchWithProgress(url, onProgress) {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error('HTTP ' + res.status);
+  const total = Number(res.headers.get('content-length')) || 0;
+  if (res.body && typeof res.body.getReader === 'function') {
+    const reader = res.body.getReader();
+    const chunks = [];
+    let got = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value && value.length) {
+        chunks.push(value);
+        got += value.length;
+        if (total > 0) reportProgress(onProgress, 0.04 + 0.8 * Math.min(1, got / total), 'download');
+        else reportProgress(onProgress, 0.04 + 0.6 * (got / (got + 400000)), 'download');
+      }
+    }
+    const out = new Uint8Array(got);
+    let off = 0;
+    for (const c of chunks) { out.set(c, off); off += c.length; }
+    return out.buffer;
+  }
+  const ab = await res.arrayBuffer();
+  reportProgress(onProgress, 0.84, 'download');
+  return ab;
+}
+
+// Download (or read from cache) and fully decode a song. Resolves with a
+// ready AudioBuffer. The game starts only after this resolves. Progress is
+// reported as 0..1 with a stage name: 'download' | 'prepare' | 'decode' |
+// 'analyze' | 'ready'. Throws when the song cannot be loaded.
+export async function loadSongBuffer(song, opts = {}) {
+  const onProgress = typeof opts.onProgress === 'function' ? opts.onProgress : () => {};
+  if (!song) throw new Error('Song is missing.');
+  const key = audioKey(song);
+  const cached = bufferCache.get(key);
+  if (cached) { reportProgress(onProgress, 1, 'ready'); return cached; }
+
   if (song.source === 'demo') {
-    return getDemoBuffer(song.demoIndex);
+    reportProgress(onProgress, 0.2, 'prepare');
+    await new Promise((r) => setTimeout(r, 0));
+    const buf = getDemoBuffer(song.demoIndex);
+    bufferCache.set(key, buf);
+    reportProgress(onProgress, 1, 'ready');
+    return buf;
   }
-  if (song.source === 'db' && (song.audioBlob || song.videoBlob)) {
-    try { return await audio.decodeAudioData(song.audioBlob || song.videoBlob); } catch { return null; }
+
+  let bytes = null;
+  if (song.source === 'db') {
+    reportProgress(onProgress, 0.2, 'prepare');
+    await new Promise((r) => setTimeout(r, 0));
+    bytes = song.audioBlob || song.videoBlob || null;
+    if (!bytes && song.dbId != null) {
+      try {
+        const row = await storage.getSong(song.dbId);
+        bytes = row ? (row.audioBlob || row.videoBlob || null) : null;
+      } catch (e) { bytes = null; }
+    }
+    if (!bytes) throw new Error('Audio is not available for this song.');
+  } else if (song.path) {
+    let ab = null;
+    try { ab = await storage.getCachedAudio(key); } catch (e) { ab = null; }
+    if (ab) {
+      bytes = ab;
+      reportProgress(onProgress, 0.7, 'prepare');
+    } else {
+      reportProgress(onProgress, 0.02, 'download');
+      bytes = await fetchWithProgress(song.path, onProgress);
+      // Keep the downloaded bytes for offline replays; never blocks play.
+      try { storage.putCachedAudio(key, bytes).catch(() => {}); } catch (e) { /* ignore */ }
+    }
+  } else {
+    throw new Error('Audio is not available for this song.');
   }
-  if ((song.source === 'index' || song.path) && song.path) {
-    try {
-      const res = await fetch(song.path);
-      const ab = await res.arrayBuffer();
-      return await audio.decodeAudioData(ab);
-    } catch { return null; }
+
+  reportProgress(onProgress, 0.88, 'decode');
+  await new Promise((r) => setTimeout(r, 0));
+  let buf;
+  try {
+    buf = await audio.decodeAudioData(bytes);
+  } catch (e) {
+    throw new Error('Could not decode this song.');
   }
-  return null;
+  if (!buf || !(buf.duration > 0)) throw new Error('Could not decode this song.');
+  bufferCache.set(key, buf);
+  reportProgress(onProgress, 1, 'ready');
+  return buf;
+}
+
+// Backwards-compatible helper: returns null instead of throwing.
+export async function getSongBuffer(song) {
+  try { return await loadSongBuffer(song); } catch (e) { return null; }
 }
 
 export async function getSongCharts(song) {

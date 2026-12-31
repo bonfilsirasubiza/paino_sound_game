@@ -20,6 +20,7 @@ const files = [
   'js/editor.js',
   'js/analyzer.js',
   'js/progress.js',
+  'js/score-sync.js',
   'js/motion.js',
   'js/auth.js',
   'js/config.js',

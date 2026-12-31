@@ -8,7 +8,7 @@
 export const CONFIG = {
   appId: 'ishema-piano-beatz',
   appName: 'ISHEMA Piano Beatz',
-  version: '2.6.0',
+  version: '2.7.0',
 
   // --- Artist partnership -------------------------------------------------
   // PLACEHOLDER: real artists / rights holders write to this address to have
@@ -58,7 +58,13 @@ export const CONFIG = {
   // --- Network ------------------------------------------------------------
   // The game must never call the network at runtime. Kept false and asserted
   // by tools/selftest_net.js.
-  allowRuntimeNetwork: false
+  allowRuntimeNetwork: false,
+
+  // Optional score server endpoint (for example 'https://example.com/api/scores').
+  // Leave empty to keep scores on the device only. When set, finished runs are
+  // posted in the background and retried later if the server is unavailable
+  // (see js/score-sync.js).
+  scoreApiUrl: ''
 };
 
 // Coin packs shown in the Shop. Prices are display-only for the mock provider.

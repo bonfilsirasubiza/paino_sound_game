@@ -4026,3 +4026,43 @@ body.reduce-fx[data-shell="on"] .screen.active > .home > :not(.home-notes) { ani
 /* profile card sits above the bottom navigation on shell pages
    (class set by openProfileCard, so older mobile browsers without :has() work) */
 body[data-shell="on"] .sheet-overlay.profile-sheet { padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px)); }
+
+/* ===== Continuous music update: loading progress panel + low-fx mode ===== */
+#loading.overlay { z-index: var(--z-modal); }
+.load-box {
+  background: var(--panel-bg);
+  border: 1px solid rgba(255,255,255,0.14);
+  border-radius: var(--radius-lg);
+  padding: var(--space-5) var(--space-6);
+  width: min(78vw, 22rem);
+  max-width: 22rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  text-align: center;
+  box-shadow: var(--elev-3);
+}
+.load-box [hidden] { display: none !important; }
+.load-label { font-size: var(--fs-label); color: var(--ink); font-weight: 600; }
+.load-bar {
+  width: 100%;
+  height: 0.5rem;
+  border-radius: var(--radius-pill);
+  background: rgba(255,255,255,0.14);
+  overflow: hidden;
+}
+.load-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: var(--radius-pill);
+  background: linear-gradient(90deg, var(--accent), var(--accent-2));
+  transition: width var(--dur-fast) linear;
+}
+.load-pct { font-size: var(--fs-caption); color: var(--ink-dim); font-family: monospace; }
+.load-error { font-size: var(--fs-small); color: var(--ink); line-height: 1.45; }
+.load-retry { min-width: 8rem; }
+/* Slow phones (auto quality drops to performance): hide CSS background effects. */
+body.ib-low-fx .bg-fx,
+body.ib-low-fx::before,
+body.ib-low-fx::after { display: none !important; }

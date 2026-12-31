@@ -1,7 +1,8 @@
 const DB_NAME = 'ishema_pianobeatz';
-const DB_VERSION = 2;
+const DB_VERSION = 3;
 const STORE_SONGS = 'songs';
 const STORE_SCORES = 'scores';
+const STORE_AUDIO = 'audio_cache';
 
 // Pre-rebrand names. Data is migrated forward on first load so existing
 // players keep their imported songs, charts, scores and settings.
@@ -29,6 +30,10 @@ function openRaw(name, version) {
       if (!d.objectStoreNames.contains(STORE_SCORES)) {
         const sc = d.createObjectStore(STORE_SCORES, { keyPath: 'id', autoIncrement: true });
         sc.createIndex('songId', 'songId', { unique: false });
+      }
+      // Downloaded song audio bytes, kept so a replay needs no network.
+      if (!d.objectStoreNames.contains(STORE_AUDIO)) {
+        d.createObjectStore(STORE_AUDIO, { keyPath: 'key' });
       }
     };
     req.onsuccess = () => resolve(req.result);
@@ -167,6 +172,24 @@ export async function getBestScore(songId, difficulty) {
   const filtered = scores.filter((s) => s.difficulty === difficulty);
   if (!filtered.length) return null;
   return filtered.reduce((a, b) => (b.score > a.score ? b : a));
+}
+
+/* ---------- downloaded audio cache (replays work offline) ---------- */
+export async function getCachedAudio(key) {
+  try {
+    const t = await tx(STORE_AUDIO, 'readonly');
+    const row = await reqToPromise(t.objectStore(STORE_AUDIO).get(key));
+    if (!row || !row.data) return null;
+    return row.data instanceof ArrayBuffer ? row.data : new Uint8Array(row.data).buffer;
+  } catch (e) { return null; }
+}
+
+export async function putCachedAudio(key, arrayBuffer) {
+  try {
+    const t = await tx(STORE_AUDIO, 'readwrite');
+    await reqToPromise(t.objectStore(STORE_AUDIO).put({ key, data: arrayBuffer, savedAt: Date.now() }));
+    return true;
+  } catch (e) { return false; }
 }
 
 /* ---------- localStorage settings ---------- */

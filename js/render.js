@@ -1414,7 +1414,9 @@ export function draw(gameState, dt = 0.016) {
   const s = gameState;
   if (s && s.laneCount) laneCount = 4;
   const g = geom();
-  const reduce = !!(s && s.settings && s.settings.reduceEffects);
+  // Reduce background effects when the player asks for it, and automatically
+  // on slow phones (auto quality drops to 'balanced' / 'performance').
+  const reduce = !!(s && s.settings && s.settings.reduceEffects) || qualityLevel !== 'high';
   fxReduce = reduce;
   // Pause freezes music, tile and effects: no particle motion while paused.
   const animDt = neonAnim(s, dt);

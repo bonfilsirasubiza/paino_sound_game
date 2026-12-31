@@ -60,11 +60,9 @@ function handleKeyDown(e) {
   }
   if (e.repeat) return;
   const code = e.code;
-  if (code === pauseKey) {
-    if (ctx && ctx.onPause) ctx.onPause();
-    e.preventDefault();
-    return;
-  }
+  // The pause key is a single toggle handled by main.js (pause when playing,
+  // resume when paused), so it is not handled here.
+  if (code === pauseKey) return;
   if (code === starKey) {
     if (ctx && ctx.onStar) ctx.onStar();
     e.preventDefault();

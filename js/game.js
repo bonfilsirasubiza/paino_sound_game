@@ -6,7 +6,9 @@ import { UI } from './ui-config.js';
 import {
   createNeonEngine, resolveSongTiming, NEON_LANES
 } from './neon-engine.js';
-import { createBeatPlayer, RELEASE_FADE } from './beat-sync.js';
+
+// Seconds of countdown before the song starts (the song is already decoded).
+export const COUNTDOWN_SECONDS = 3.0;
 
 export const DIFF_SETTINGS = {
   easy:   { windowScale: 1.45, drain: 0.45, speedMul: 0.85, rockGain: 1.4, label: 'Easy' },
@@ -84,11 +86,9 @@ export function createState() {
     engine: null,
     activeTile: null,
     timeOffset: 0,
-    // Beat-by-beat sound: 'beat' plays one segment per tapped tile, 'full'
-    // plays the whole song. Preview always plays the song normally.
-    soundMode: 'beat',
-    beatPlayer: null,
-    lastSegment: null
+    // The whole song always plays from the decoded buffer. Taps never touch
+    // the music: they only add hit sounds.
+    soundMode: 'full'
   };
 }
 
@@ -118,8 +118,7 @@ export function startSong(song, difficulty, chart, settings, opts = {}) {
     // Never guess BPM or offset: stop and tell the caller what is missing.
     throw new Error(timing.error);
   }
-  // Stop any segment from a previous run before the new state replaces it.
-  if (state && state.beatPlayer) { try { state.beatPlayer.stop(0.02); } catch (e) {} }
+  // Stop any audio from a previous run before the new state replaces it.
   input.clearInputState();
   state = createState();
   state.song = song;
@@ -171,24 +170,15 @@ export function startSong(song, difficulty, chart, settings, opts = {}) {
 
   audio.setMusicVolume(settings && settings.musicVolume != null ? settings.musicVolume : 0.8);
   audio.setSfxVolume(settings && settings.sfxVolume != null ? settings.sfxVolume : 0.7);
-  state.soundMode = (settings && settings.soundMode) === 'full' ? 'full' : 'beat';
-  if (state.soundMode === 'beat') {
-    // One AudioContext clock: the song source runs muted as the clock and the
-    // only audible sound is the tapped tile's segment (played below).
-    audio.startSong(buf, 0, 3.0, { muted: true });
-    state.beatPlayer = createBeatPlayer({
-      play: (seg) => audio.playSegment(buf, seg),
-      stop: (handle, fade) => audio.stopSegment(handle, fade)
-    });
-  } else {
-    audio.startSong(buf, 0, 3.0);
-  }
+  // One continuous Web Audio buffer source, started once after the countdown.
+  // It plays from memory, so network or tap events cannot stop or delay it.
+  audio.startSong(buf, 0, COUNTDOWN_SECONDS);
   // Restart can be pressed from the pause screen, where the AudioContext was
   // suspended. Resume it so the new run's clock and music start normally.
   audio.resumeSong();
 
   state.phase = 'countdown';
-  state.songTime = -3.0;
+  state.songTime = -COUNTDOWN_SECONDS;
   state.countdownValue = 3;
   countdownLast = 4;
   state.engine.tick(state.songTime);
@@ -206,9 +196,9 @@ export function restart() {
 
 export function pauseGame() {
   if (!state || (state.phase !== 'playing' && state.phase !== 'countdown')) return false;
+  state.songTime = audio.songTime();
   state.phase = 'paused';
-  state.engine.pause();
-  if (state.beatPlayer) state.beatPlayer.stop(0.03);
+  state.engine.pause(state.songTime);
   audio.pauseSong();
   input.clearInputState();
   return true;
@@ -219,19 +209,12 @@ export function resumeGame() {
   state.engine.resume();
   audio.resumeSong();
   state.phase = state.songTime < 0 ? 'countdown' : 'playing';
-  // A hold tile that was held at the pause point continues in sync from the
-  // frozen song position.
-  const holdTile = state.engine.live && state.engine.live[0];
-  if (state.beatPlayer && holdTile && holdTile.hold && holdTile.holding) {
-    state.beatPlayer.resumeHold(holdTile, state.songTime, state.duration);
-  }
   return true;
 }
 
 export function quitGame() {
   audio.stopSource();
   if (state) {
-    if (state.beatPlayer) { try { state.beatPlayer.stop(0.02); } catch (e) {} state.beatPlayer = null; }
     if (state.engine) state.engine.unmount();
     state.activeTile = null;
     state.phase = 'idle';
@@ -328,16 +311,12 @@ function handleEvents(events) {
   for (const ev of events) {
     if (ev.type === 'hit') {
       applyHit(ev);
-      // Beat-by-beat sound: one segment for this tile, from its charted beat
-      // until the next charted tile. Misses and wrong lanes play nothing.
-      if (s.soundMode === 'beat' && s.beatPlayer) {
-        s.lastSegment = s.beatPlayer.play(ev.tile, s.duration);
-      }
     } else if (ev.type === 'miss') {
+      // Missed tile or wrong lane: one heart, combo reset. The music keeps
+      // playing from the same buffer source without any change.
       applyMiss(ev);
-      if (ev.reason === 'earlyRelease' && s.beatPlayer) s.beatPlayer.stop(RELEASE_FADE);
     }
-    // holdComplete: the hold segment reaches its own end, no extra action.
+    // holdComplete: scores were already added on the press.
   }
   syncActive();
 }
@@ -347,7 +326,6 @@ function shouldFail() {
   if (!s || s.autoplay) return false;
   if (s.pendingFail && !s.settings.noFail) return true;
   if (s.gameMode === 'meter' && s.rock <= 0 && !s.settings.noFail) return true;
-  if (s.miss >= 10 && s.phase === 'playing') return true;
   return false;
 }
 
@@ -389,7 +367,9 @@ export function update(dt) {
   }
   updateFlashes(dt);
 
-  if (s.duration && t > s.duration + 1.5) finishSong();
+  // The chart ends with the song: wait for the last tile to slide off, never
+  // loop or restart. Only Retry starts the song again.
+  if (s.duration && t >= s.duration && !(s.engine && s.engine.active)) finishSong();
 }
 
 function onLaneDown(lane) {
@@ -402,8 +382,9 @@ function onLaneDown(lane) {
   handleEvents(res.events);
   if (shouldFail()) { failSong(); return; }
   if (s.phase !== 'playing') return;
-  // A tap counts once, only for the active tile, in its lane. Stray presses
-  // (wrong lane, or too early) do not hit anything; they only cool the meter.
+  // A tap counts once, only for the active tile, in its lane. A wrong-lane
+  // tap inside the hit window is a miss (the engine reports it in events and
+  // it costs one heart). Other stray or early presses only cool the meter.
   if (res.judgement && (res.judgement.type === 'stray' || res.judgement.type === 'early')) {
     s.rock = Math.max(0, s.rock - 1.5);
   }
@@ -434,10 +415,9 @@ export function activateStar() {
   }
 }
 
-function stopRunAudio() {
-  const s = state;
-  if (s && s.beatPlayer) { try { s.beatPlayer.stop(0.03); } catch (e) {} }
-  audio.stopSource();
+function stopRunAudio(fadeSeconds = 0) {
+  if (fadeSeconds > 0) audio.fadeOutSong(fadeSeconds);
+  else audio.stopSource();
 }
 
 function failSong() {
@@ -445,7 +425,8 @@ function failSong() {
   s.fail = true;
   s.phase = 'results';
   s.totalNotes = s.perfect + s.great + s.good + s.miss;
-  stopRunAudio();
+  // Last heart lost: fade the music out, then show results with Retry.
+  stopRunAudio(0.6);
   if (s.engine) s.engine.unmount();
   s.activeTile = null;
   if (callbacks && callbacks.onEnd) callbacks.onEnd(buildResults());

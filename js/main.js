@@ -13,6 +13,7 @@ import * as motion from './motion.js';
 import { auth } from './auth.js';
 import { CONFIG } from './config.js';
 import * as appearance from './appearance.js';
+import * as scoreSync from './score-sync.js';
 
 const DEFAULT_SETTINGS = {
   bindings: ['KeyA', 'KeyS', 'KeyD', 'KeyF', 'KeyG'],
@@ -36,9 +37,6 @@ const DEFAULT_SETTINGS = {
   performanceMode: 'auto',
   difficulty: 'normal',
   gameMode: 'lives',
-  // Tap sound: 'beat' plays only the tapped tile's beat segment, 'full' plays
-  // the whole song and taps stay silent.
-  soundMode: 'beat',
   laneMode: 'tiles',
   shuffle: false,
   repeat: false
@@ -121,27 +119,56 @@ function sampleQuality(ms) {
   }
 }
 
+const LOAD_STAGE_KEYS = {
+  download: 'loadingDownload',
+  prepare: 'loadingPrepare',
+  decode: 'loadingDecode',
+  analyze: 'loadingAnalyze',
+  ready: 'loadingReady'
+};
+let gameLoadToken = 0;
+
+function stageLabel(stage) {
+  return i18n.t(LOAD_STAGE_KEYS[stage] || 'loadingSong');
+}
+
+// Download and fully decode the whole song before the countdown. The song is
+// played later from memory (Web Audio buffer), so a slow or disconnected
+// server cannot stop it. On failure the overlay shows a Retry button.
 async function handleStartGame({ song, difficulty, playlist: pl, index = 0 }) {
   if (!progress.isSongUnlocked(song)) {
     ui.showToast(i18n.t('songLocked'));
     ui.goShop();
     return;
   }
-  ui.showLoading(true);
+  const token = ++gameLoadToken;
+  const diff = difficulty || settings.difficulty;
+  ui.showLoading(true, { label: stageLabel('download'), progress: 0 });
+  const showLoadError = (msg) => {
+    if (token !== gameLoadToken) return;
+    ui.showLoading(true, {
+      label: i18n.t('loadFailedTitle'),
+      progress: 0,
+      error: msg || i18n.t('loadFailed'),
+      onRetry: () => handleStartGame({ song, difficulty: diff, playlist: pl, index })
+    });
+  };
   try {
-    const buffer = await library.getSongBuffer(song);
+    const buffer = await library.loadSongBuffer(song, {
+      onProgress: (pct, stage) => {
+        if (token !== gameLoadToken) return;
+        ui.showLoading(true, { label: stageLabel(stage), progress: pct });
+      }
+    });
+    if (token !== gameLoadToken) return;
+    if (!buffer) { showLoadError(); return; }
+    ui.showLoading(true, { label: stageLabel('analyze'), progress: 1 });
+    // Beat chart is built before play (analysis never runs during play).
     const charts = await library.getSongCharts(song);
-    if (!buffer || !charts) {
-      ui.showToast(i18n.t('noChart'));
-      ui.showLoading(false);
-      return;
-    }
-    const chart = charts[difficulty] || charts.expert || charts.normal;
-    if (!chart) {
-      ui.showToast(i18n.t('noChart'));
-      ui.showLoading(false);
-      return;
-    }
+    if (token !== gameLoadToken) return;
+    if (!charts) { ui.showToast(i18n.t('noChart')); ui.showLoading(false); return; }
+    const chart = charts[diff] || charts.expert || charts.normal;
+    if (!chart) { ui.showToast(i18n.t('noChart')); ui.showLoading(false); return; }
     // BPM and first-beat offset must come from the song data. Never guess them.
     const timing = game.validateTiming(song, chart);
     if (!timing.ok) {
@@ -149,36 +176,41 @@ async function handleStartGame({ song, difficulty, playlist: pl, index = 0 }) {
       ui.showLoading(false);
       return;
     }
+    await audio.unlock();
+    if (token !== gameLoadToken) return;
     playlist = pl || null;
     playlistIndex = index || 0;
     lastBuffer = buffer;
-    await audio.unlock();
     game.initGame({
       onEnd: handleEnd,
       onPauseRequest: requestPause,
       onHit: (lane, rating) => {
-        // No hit burst on the board. The beat segment itself is the only tap
-        // sound (played by the game in beat-by-beat mode).
+        // Taps never touch the music; only a light vibration is added.
         if (settings.reduceEffects) return;
         if (navigator.vibrate) navigator.vibrate(rating === 'perfect' ? [12, 20, 12] : 10);
       },
       onMiss: () => {
-        // Misses and wrong lanes stay silent.
+        // Misses stay silent; the song continues.
       }
     });
-    game.startSong(song, difficulty, chart, settings, { autoplay, buffer, exitFraction: render.exitFraction() });
+    game.startSong(song, diff, chart, settings, { autoplay, buffer, exitFraction: render.exitFraction() });
     game.setBufferHandle(buffer);
     progress.setLastSong(song.id);
-    ui.goHud();
-  } finally {
     ui.showLoading(false);
+    ui.goHud();
+  } catch (err) {
+    showLoadError();
   }
 }
 
 async function handleEnd(results) {
-  const { isBest } = (await game.saveResult(results)) || {};
+  let isBest = false;
+  try { const r = await game.saveResult(results); isBest = !!(r && r.isBest); } catch (e) { isBest = false; }
   let coinsEarned = 0;
   try { coinsEarned = progress.grantRunReward(results); } catch (e) { coinsEarned = 0; }
+  // Score upload runs in the background. If the server is unavailable the
+  // result stays in a retry queue (see js/score-sync.js).
+  scoreSync.submit(results);
   ui.showResults(results, { isBest, hasPlaylist: !!(playlist && playlist.length > 1), coinsEarned });
   ui.goResults();
 }
@@ -198,23 +230,8 @@ function resumeFromPause() {
 function restartGame() {
   const s = game.getState();
   if (!s) return;
-  const song = s.song;
-  const difficulty = s.difficulty;
-  startOrRestart(song, difficulty);
-}
-
-async function startOrRestart(song, difficulty) {
-  const buffer = await library.getSongBuffer(song);
-  const charts = await library.getSongCharts(song);
-  if (!buffer || !charts) { ui.showToast(i18n.t('noChart')); return; }
-  const chart = charts[difficulty];
-  if (!chart) { ui.showToast(i18n.t('noChart')); return; }
-  const timing = game.validateTiming(song, chart);
-  if (!timing.ok) { ui.showToast(i18n.t('timingMissing')); return; }
-  lastBuffer = buffer;
-  game.startSong(song, difficulty, chart, settings, { autoplay, buffer, exitFraction: render.exitFraction() });
-  game.setBufferHandle(buffer);
-  ui.goHud();
+  // The decoded song is cached, so this restart is instant.
+  handleStartGame({ song: s.song, difficulty: s.difficulty, playlist, index: playlistIndex });
 }
 
 function quitToMenu() {
@@ -261,19 +278,23 @@ function maybeAutoPause() {
 }
 
 function setupGlobalInput() {
-  window.addEventListener('blur', maybeAutoPause);
+  // Pause only on purpose: the pause button, a hidden tab, or a phone audio
+  // interruption (incoming call / another app). A plain window blur (address
+  // bar, notification shade, permission prompt, volume popup) does NOT pause
+  // the music any more.
   document.addEventListener('visibilitychange', () => { if (document.hidden) maybeAutoPause(); });
+  audio.setInterruptHandler(() => maybeAutoPause());
+  // One pause toggle for the keyboard: pause while playing, resume when paused.
   window.addEventListener('keydown', (e) => {
-    if (e.code === settings.pauseKey) {
-      const s = game.getState();
-      if (s && s.phase === 'paused') {
-        e.preventDefault();
-        resumeFromPause();
-      }
-    }
-    if (e.code === 'Escape') {
-      const s = game.getState();
-      if (s && s.phase === 'paused') resumeFromPause();
+    if (e.code !== settings.pauseKey && e.code !== 'Escape') return;
+    const s = game.getState();
+    if (!s) return;
+    if (s.phase === 'paused') {
+      e.preventDefault();
+      resumeFromPause();
+    } else if (s.phase === 'playing' || s.phase === 'countdown') {
+      e.preventDefault();
+      requestPause();
     }
   });
 
@@ -350,6 +371,8 @@ async function init() {
   await library.loadLibrary();
   ui.refreshLibrary();
   ui.showScreen('menu-main');
+  // Retry any score uploads that failed while the server was unavailable.
+  scoreSync.flush();
 
   progress.recordEvent('app_open', { version: CONFIG.version });
   auth.signIn().catch(() => {});

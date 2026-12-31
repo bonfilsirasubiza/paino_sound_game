@@ -354,7 +354,7 @@ export async function run() {
     const slidesOff = hitPos > 1;
     g.game.quitGame();
     g.audio._setSongTimeOverride(null);
-    return { pass: cfgOk && oneActive && stillOne && slidesOff && st.soundMode === 'beat', detail: `lanes=${st.laneCount} beat=${eng.beatDuration} bpt=${eng.beatsPerTile} gap=${eng.gridGap} active=${oneActive} stillOne=${stillOne} slide=${hitPos.toFixed(2)} sound=${st.soundMode}` };
+    return { pass: cfgOk && oneActive && stillOne && slidesOff && st.soundMode === 'full', detail: `lanes=${st.laneCount} beat=${eng.beatDuration} bpt=${eng.beatsPerTile} gap=${eng.gridGap} active=${oneActive} stillOne=${stillOne} slide=${hitPos.toFixed(2)} sound=${st.soundMode}` };
   });
 
   const passed = results.filter((r) => r.pass).length;
