@@ -130,6 +130,9 @@ const translations = {
     deleted: 'Deleted',
     completed: 'Song Complete',
     failed: 'Song Failed',
+    gameOver: 'Game Over',
+    chanceTwo: 'Warning: 2 chances left',
+    chanceOne: 'Last chance!',
     grade: 'Grade',
     stars: 'Stars',
     howToPlayTitle: 'How to Play',
@@ -436,7 +439,11 @@ const translations = {
     choosePhoto: 'Choose picture',
     useDefaultPhoto: 'Use default avatar',
     photoSaved: 'Profile picture saved',
-    photoInvalid: 'Could not read that image'
+    photoInvalid: 'Could not read that image',
+    avatarUrl: 'Profile image link',
+    avatarUrlPlaceholder: 'Paste an online image link (https://...)',
+    avatarUrlApply: 'Use link',
+    avatarUrlInvalid: 'Enter a valid image link that starts with https://'
   }
 };
 

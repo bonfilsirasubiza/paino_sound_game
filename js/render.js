@@ -1410,6 +1410,42 @@ function drawNeonCountdown(g, s, reduce, info) {
   ctx.restore();
 }
 
+// Three-chance warning: a small pill in the free top strip, above the board
+// and the equalizer. It shows for a short time, does not take input, and never
+// pauses, restarts or delays the music or the next tile.
+function drawChanceNotice(g, s, reduce) {
+  const notice = s.chanceNotice;
+  if (!notice) return;
+  const age = s.songTime - notice.at;
+  const showFor = 1.8;
+  if (!(age >= 0 && age < showFor)) return;
+  const k = age / showFor;
+  const fade = k < 0.12 ? k / 0.12 : k > 0.7 ? Math.max(0, (1 - k) / 0.3) : 1;
+  const last = notice.key === 'chanceOne';
+  const text = i18n.t(notice.key);
+  ctx.save();
+  ctx.globalAlpha = fade;
+  ctx.font = '800 14px "Outfit", system-ui, sans-serif';
+  const nw = Math.min(W - 24, ctx.measureText(text).width + 36);
+  const nh = 28;
+  const nx = W / 2 - nw / 2;
+  const ny = g.safeTop + 12;
+  ctx.fillStyle = last ? 'rgba(110,10,26,0.9)' : 'rgba(64,34,6,0.9)';
+  if (!reduce) { ctx.shadowBlur = 12; ctx.shadowColor = last ? C.hexef4444 : C.hexf59e0b; }
+  roundRect(ctx, nx, ny, nw, nh, nh / 2);
+  ctx.fill();
+  ctx.shadowBlur = 0;
+  ctx.strokeStyle = last ? C.hexef4444 : C.hexf59e0b;
+  ctx.lineWidth = 1.8;
+  roundRect(ctx, nx, ny, nw, nh, nh / 2);
+  ctx.stroke();
+  ctx.fillStyle = C.hexffffff;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(fitText(text, nw - 22), W / 2, ny + nh / 2 + 0.5);
+  ctx.restore();
+}
+
 export function draw(gameState, dt = 0.016) {
   const s = gameState;
   if (s && s.laneCount) laneCount = 4;
@@ -1449,6 +1485,7 @@ export function draw(gameState, dt = 0.016) {
     if (s.phase !== 'countdown') drawNeonTile(g, s, reduce, info);
     particles.draw(ctx);
     if (s.phase === 'countdown') drawNeonCountdown(g, s, reduce, info);
+    if (s.phase === 'playing') drawChanceNotice(g, s, reduce);
     if (s.phase === 'paused') drawPausedOverlay(g, s);
   } else {
     particles.draw(ctx);

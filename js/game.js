@@ -6,6 +6,7 @@ import { UI } from './ui-config.js';
 import {
   createNeonEngine, resolveSongTiming, NEON_LANES
 } from './neon-engine.js';
+import { applyMissRule, MAX_CHANCES } from './three-chance.js';
 
 // Seconds of countdown before the song starts (the song is already decoded).
 export const COUNTDOWN_SECONDS = 3.0;
@@ -76,9 +77,10 @@ export function createState() {
     laneCount: NEON_LANES,
     boardStyle: 'neon',
     gameMode: 'lives',
-    lives: 3,
-    livesMax: 3,
+    lives: MAX_CHANCES,
+    livesMax: MAX_CHANCES,
     pendingFail: false,
+    chanceNotice: null,
     sourceChart: null,
     timing: null,
     bpm: null,
@@ -140,9 +142,10 @@ export function startSong(song, difficulty, chart, settings, opts = {}) {
 
   const mode = (settings && settings.gameMode) || 'lives';
   state.gameMode = mode === 'classic' ? 'classic' : 'lives';
-  state.livesMax = state.gameMode === 'classic' ? 1 : 3;
+  state.livesMax = state.gameMode === 'classic' ? 1 : MAX_CHANCES;
   state.lives = state.livesMax;
   state.pendingFail = false;
+  state.chanceNotice = null;
 
   const buf = opts.buffer || null;
   state._buf = buf;
@@ -296,11 +299,15 @@ function applyMiss(event) {
   s.judgePops.push({ rating: 'miss', time: s.songTime, lane: event.lane });
   if (s.judgePops.length > 12) s.judgePops.shift();
   s.missFlash = 1;
-  if (s.gameMode === 'classic') {
+  const outcome = applyMissRule({ lives: s.lives, gameMode: s.gameMode });
+  s.lives = outcome.lives;
+  if (outcome.fail) {
     s.pendingFail = true;
-  } else {
-    s.lives = Math.max(0, s.lives - 1);
-    if (s.lives <= 0) s.pendingFail = true;
+    s.chanceNotice = null;
+  } else if (outcome.notice) {
+    // First miss: "Warning: 2 chances left". Second miss: "Last chance!".
+    // The notice is drawn for a short time and never touches the music.
+    s.chanceNotice = { key: outcome.notice, at: s.songTime };
   }
   if (callbacks && callbacks.onMiss) callbacks.onMiss(event.lane);
 }
@@ -423,6 +430,7 @@ function stopRunAudio(fadeSeconds = 0) {
 function failSong() {
   const s = state;
   s.fail = true;
+  s.chanceNotice = null;
   s.phase = 'results';
   s.totalNotes = s.perfect + s.great + s.good + s.miss;
   // Last heart lost: fade the music out, then show results with Retry.

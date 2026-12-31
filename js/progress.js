@@ -177,6 +177,23 @@ export function setAccountAvatar(dataUrl) {
   return p.account;
 }
 
+// Online profile picture link. Accepts only http(s) links. An empty value goes
+// back to the default avatar. Returns true when the value was saved.
+export function setAccountAvatarUrl(url) {
+  const p = load();
+  const raw = typeof url === 'string' ? url.trim() : '';
+  if (!raw) {
+    p.account = Object.assign({}, p.account, { avatar: null });
+    save();
+    return true;
+  }
+  const ok = /^https?:\/\/[^\s]+$/i.test(raw) && raw.length <= 500;
+  if (!ok) return false;
+  p.account = Object.assign({}, p.account, { avatar: raw });
+  save();
+  return true;
+}
+
 /* ---------------- analytics (local only) ---------------- */
 export function recordEvent(name, data = {}) {
   try {

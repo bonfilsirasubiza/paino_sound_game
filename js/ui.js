@@ -733,6 +733,28 @@ function resizeProfilePhoto(file) {
   });
 }
 
+// Online image link for the profile picture. The same circle avatar is shown on
+// Home, Library and Profile, so the link applies to those three places.
+function avatarLinkRow() {
+  const acc = progress.getAccount() || {};
+  const current = /^https?:\/\//i.test(acc.avatar || '') ? acc.avatar : '';
+  const row = el('div', { class: 'row avatar-link-row', style: { marginTop: '0.4rem', flexWrap: 'wrap' } });
+  const input = el('input', {
+    type: 'url', class: 'grow', value: current, placeholder: i18n.t('avatarUrlPlaceholder'),
+    'aria-label': i18n.t('avatarUrl'), inputmode: 'url', autocomplete: 'off'
+  });
+  const apply = () => {
+    const ok = progress.setAccountAvatarUrl(input.value);
+    if (!ok) { showToast(i18n.t('avatarUrlInvalid')); return; }
+    rebuildPlayerViews();
+    if (currentScreen === 'menu-settings') buildSettings();
+    showToast(i18n.t('photoSaved'));
+  };
+  row.appendChild(input);
+  row.appendChild(el('button', { type: 'button', class: 'btn small', text: i18n.t('avatarUrlApply'), onClick: apply }));
+  return row;
+}
+
 // Rebuild every screen that shows the player avatar.
 function rebuildPlayerViews() {
   buildMain();
@@ -1987,6 +2009,7 @@ function buildSettings() {
     onClick: () => { progress.setAccountAvatar(null); rebuildPlayerViews(); showToast(i18n.t('photoSaved')); buildSettings(); }
   }));
   wrap.appendChild(photoRow);
+  wrap.appendChild(avatarLinkRow());
 
   const refRow = el('div', { class: 'row', style: { marginTop: '0.4rem' } });
   refRow.appendChild(el('span', { style: { fontFamily: 'monospace', fontWeight: '800' }, text: progress.getMyReferralCode() }));
@@ -2298,7 +2321,7 @@ export function showResults(results, info = {}) {
   clear(dom.resultsPanel);
   dom.resultsPanel.classList.toggle('result-fail', !!results.fail);
   dom.resultsPanel.classList.toggle('result-win', !results.fail);
-  const title = results.fail ? i18n.t('failed') : i18n.t('completed');
+  const title = results.fail ? i18n.t(results.gameMode === 'lives' ? 'gameOver' : 'failed') : i18n.t('completed');
   dom.resultsPanel.appendChild(el('h2', { style: { textAlign: 'center', marginBottom: '0.5rem' }, text: title }));
   dom.resultsPanel.appendChild(el('div', { style: { textAlign: 'center', opacity: '0.75', marginBottom: '0.6rem' }, text: (results.song ? results.song.title : '') + '  •  ' + i18n.t(results.difficulty) }));
   dom.resultsPanel.appendChild(el('div', { class: 'result-note', text: i18n.t(results.fail ? 'mascotTryAgain' : 'mascotNice') }));
@@ -2844,6 +2867,7 @@ async function buildProfile() {
   panel.appendChild(header);
 
   panel.appendChild(playerBlock());
+  panel.appendChild(avatarLinkRow());
 
   const ret = progress.getRetention();
   const li = progress.getLevelInfo();
