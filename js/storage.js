@@ -125,6 +125,7 @@ export async function addSongNoDup(song) {
     song.id = existing.id;
     // merge but keep existing audio if new one lacks
     if (!song.audioBlob && existing.audioBlob) song.audioBlob = existing.audioBlob;
+    if (!song.videoBlob && existing.videoBlob) { song.videoBlob = existing.videoBlob; song.videoMime = existing.videoMime || ''; }
     if (!song.cover && existing.cover) song.cover = existing.cover;
     if (!song.charts && existing.charts) song.charts = existing.charts;
     await putSong(song);

@@ -14,18 +14,19 @@ export async function run() {
 
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-  await test('i18n switch rw/en', async () => {
+  await test('i18n English only', async () => {
     g.i18n.setLanguage('rw');
-    const rw = g.i18n.t('play');
+    const fallback = g.i18n.t('play');
     g.i18n.setLanguage('en');
     const en = g.i18n.t('play');
-    return { pass: rw === 'Gukina' && en === 'Play', detail: rw + '/' + en };
+    const langs = g.i18n.allLanguages();
+    return { pass: fallback === 'Play' && en === 'Play' && langs.length === 1 && langs[0] === 'en', detail: fallback + '/' + en + ' langs=' + langs.join(',') };
   });
 
   await test('accent sets + translated labels', async () => {
     const a = await import('/js/appearance.js');
     const keys = ['accentSet', ...a.ACCENT_SETS.map((s) => s.labelKey), ...a.ACCENTS.map((s) => s.labelKey)];
-    const missing = keys.filter((k) => !g.i18n.hasKey(k, 'en') || !g.i18n.hasKey(k, 'rw'));
+    const missing = keys.filter((k) => !g.i18n.hasKey(k, 'en'));
     const colors = a.ACCENT_SETS.map((s) => {
       a.apply({ ...a.getAppearance(), accentSet: s.id });
       return a.accentColor('teal');
@@ -38,41 +39,59 @@ export async function run() {
     const bar = document.getElementById('app-topbar');
     const nav = document.getElementById('app-bottomnav');
     const title = bar ? bar.querySelector('.tb-title') : null;
+    const navLabels = () => [...document.querySelectorAll('.bottom-nav-btn .bn-label')].map((l) => l.textContent).join('|');
+    const topLabels = () => [...document.querySelectorAll('.tb-link-label')].map((l) => l.textContent).join('|');
+    const primary = ['menu-main', 'menu-library', 'menu-achievements', 'menu-profile', 'menu-shop', 'menu-leaderboard', 'menu-settings', 'menu-daily'];
     g.ui.showScreen('menu-main');
-    const home = { bar: !!bar && !bar.hidden, nav: !!nav && !nav.hidden, active: document.querySelectorAll('.bottom-nav-btn.active').length };
+    const home = { bar: !!bar && !bar.hidden, nav: !!nav && !nav.hidden, active: document.querySelectorAll('.bottom-nav-btn.active').length, labels: navLabels(), top: topLabels() };
     g.ui.showScreen('menu-library');
-    const library = { title: title ? title.textContent : '', active: document.querySelectorAll('.bottom-nav-btn.active').length };
-    const allShellIds = ['menu-main', 'menu-library', 'menu-import', 'menu-editor', 'menu-settings', 'menu-calibration', 'menu-howtoplay', 'menu-shop', 'menu-roadmap', 'menu-leaderboard', 'menu-artist', 'menu-team', 'menu-privacy', 'menu-achievements', 'menu-daily', 'menu-stats'];
-    const titled = allShellIds.filter((id) => { g.ui.showScreen(id); return !!bar && !!title && title.textContent.length > 0; }).length;
+    const library = { activeBottom: document.querySelectorAll('.bottom-nav-btn.active').length, activeBottomLabel: [...document.querySelectorAll('.bottom-nav-btn.active .bn-label')].map((l) => l.textContent).join('|'), activeTop: [...document.querySelectorAll('.tb-link.active')].map((b) => b.title).join('|'), navHidden: !!nav && nav.hidden };
+    const allShellIds = ['menu-main', 'menu-library', 'menu-import', 'menu-editor', 'menu-settings', 'menu-calibration', 'menu-howtoplay', 'menu-shop', 'menu-roadmap', 'menu-leaderboard', 'menu-artist', 'menu-team', 'menu-privacy', 'menu-achievements', 'menu-profile', 'menu-daily', 'menu-stats'];
+    const titled = allShellIds.filter((id) => {
+      g.ui.showScreen(id);
+      const wantTitle = !primary.includes(id);
+      if (!bar || !title) return false;
+      return wantTitle ? (!title.hidden && title.textContent.length > 0) : title.hidden;
+    }).length;
     g.ui.showScreen('hud');
     const hud = { bar: !!bar && bar.hidden, nav: !!nav && nav.hidden };
     g.ui.showScreen('menu-main');
     return {
-      pass: home.bar && home.nav && home.active === 1 && library.title === 'Isomero' && library.active === 1 && titled === allShellIds.length && hud.bar && hud.nav,
-      detail: `home=${home.bar}/${home.nav}/${home.active} library=${library.title}/${library.active} titled=${titled}/${allShellIds.length} hud=${hud.bar}/${hud.nav}`
+      pass: home.bar && home.nav && home.active === 1 && home.labels === 'Home|Library|Achievements|Profile|More' && home.top === 'Music|Shop|Leaderboard|Settings'
+        && !library.navHidden && library.activeBottom === 1 && library.activeBottomLabel === 'Library' && library.activeTop === 'Music' && titled === allShellIds.length && hud.bar && hud.nav,
+      detail: `home=${home.bar}/${home.nav}/${home.active} nav=${home.labels} top=${home.top} library=${library.activeTop}/${library.activeBottomLabel}/${library.navHidden} titled=${titled}/${allShellIds.length} hud=${hud.bar}/${hud.nav}`
     };
   });
 
   await test('home + isomero fit shell', async () => {
     const rect = (e) => e ? e.getBoundingClientRect() : null;
     g.ui.goMain();
+    // let the entrance motion settle before measuring the final layout
+    await sleep(750);
     const topBar = rect(document.getElementById('app-topbar'));
     const bottomNav = rect(document.getElementById('app-bottomnav'));
     const homeEl = document.querySelector('.home');
     const home = rect(homeEl);
-    const cards = homeEl ? homeEl.querySelectorAll('.home-grid .icard').length : 0;
-    const homeFit = !!home && !!topBar && !!bottomNav && home.top >= topBar.bottom - 1 && home.bottom <= bottomNav.top + 1 && cards === 6;
+    const homeParts = ['.home-player', '.hp-avatar-wrap', '.hp-status', '.center-card', '.cc-title', '.cc-fav', '.tangira-btn', '.home-hint'].map((s) => !!(homeEl && homeEl.querySelector(s)));
+    const stars = homeEl ? homeEl.querySelectorAll('.cc-star').length : 0;
+    const start = rect(homeEl && homeEl.querySelector('.tangira-btn'));
+    const hintEl = rect(homeEl && homeEl.querySelector('.home-hint'));
+    const homeFit = !!home && !!topBar && !!bottomNav && home.top >= topBar.bottom - 1 && home.bottom <= bottomNav.top + 1
+      && homeParts.every(Boolean) && stars === 5 && !!start && start.bottom <= bottomNav.top + 1 && !!hintEl && hintEl.bottom <= home.bottom + 1;
     g.ui.goLibrary();
+    await sleep(750);
     const isoEl = document.querySelector('.isomero');
     const iso = rect(isoEl);
     const scrollEl = document.querySelector('.isomero-scroll');
-    const parts = ['.isomero-head', '.isomero-searchrow', '.isomero-tabs', '.featured-row', '.isomero-bar'].map((s) => !!document.querySelector(s));
-    const songs = scrollEl ? scrollEl.querySelectorAll('.scard').length : 0;
-    const libFit = !!iso && !!topBar && !!bottomNav && iso.top >= topBar.bottom - 1 && iso.bottom <= bottomNav.top + 1 && parts.every(Boolean) && songs > 0;
+    const parts = ['.lib-profile', '.isomero-head', '.isomero-searchrow', '.isomero-tabs', '.lib-list', '.isomero-bar', '.lib-now', '.lib-diffs', '.lib-start', '.lib-tools', '.lib-goal', '.lib-share'].map((s) => !!document.querySelector(s));
+    const songs = scrollEl ? scrollEl.querySelectorAll('.lib-row').length : 0;
+    const nav = document.getElementById('app-bottomnav');
+    const navHidden = !!nav && nav.hidden;
+    const libFit = !!iso && !!topBar && !navHidden && iso.top >= topBar.bottom - 1 && iso.bottom <= bottomNav.top + 1 && parts.every(Boolean) && songs > 0;
     g.ui.goMain();
     return {
       pass: homeFit && libFit,
-      detail: `home=${homeFit ? 'fit' : 'overlap'}/${cards} isomero=${libFit ? 'fit' : 'overlap'}/${parts.filter(Boolean).length}/${songs}`
+      detail: `home=${homeFit ? 'fit' : 'overlap'}/${homeParts.filter(Boolean).length}/${stars} isomero=${libFit ? 'fit' : 'overlap'}/${parts.filter(Boolean).length}/${songs}`
     };
   });
 
@@ -84,10 +103,10 @@ export async function run() {
     g.ui.showResults({ ...base, fail: true, grade: 'F', stars: 0, score: 0, accuracy: 42.1, perfect: 4, good: 2, miss: 10 }, {});
     const fail = !!panel && panel.classList.contains('result-fail') && panel.querySelectorAll('.result-confetti i').length === 0;
     g.ui.goPause();
-    const speed = document.querySelector('#pause-menu input[type="range"]');
-    const pause = !!speed && Number(speed.min) === 1 && Number(speed.max) === 5;
+    const pauseButtons = [...document.querySelectorAll('#pause-menu button')].map((b) => b.textContent.toLowerCase());
+    const pause = pauseButtons.some((t) => t.includes('resume')) && pauseButtons.some((t) => t.includes('restart'));
     g.ui.goHud();
-    return { pass: win && fail && pause, detail: `win=${win} fail=${fail} pauseSpeed=${pause}` };
+    return { pass: win && fail && pause, detail: `win=${win} fail=${fail} pause=${pause}` };
   });
 
   await test('achievements, daily reward and stats', async () => {
@@ -311,19 +330,31 @@ export async function run() {
     return { pass: !!best && best.score === result.score && saved.isBest === true, detail: 'best=' + (best ? best.score : null) + ' isBest=' + saved.isBest };
   });
 
-  await test('every tile has a distinct music path', async () => {
+  await test('neon 4-lane beat grid + one active tile', async () => {
     await g.audio.unlock();
     const buf = g.audio.renderToneBuffer(120, 13, 16);
     const notes = g.analyzer.generateChart({ bpm: 120, offset: 0, duration: buf.duration, difficulty: 'normal', envData: null, seed: 13 });
-    const settings = { ...g.getSettings(), boardStyle: 'tiles' };
     g.game.initGame({});
-    g.game.startSong({ id: 'motion', title: 'MOTION', artist: '', genre: 'Other', bpm: 120, offset: 0, source: 'demo' }, 'normal', { bpm: 120, offset: 0, notes }, settings, { autoplay: true, buffer: buf });
+    g.game.startSong({ id: 'neon', title: 'NEON', artist: '', genre: 'Other', bpm: 120, offset: 0, source: 'demo' }, 'normal', { bpm: 120, offset: 0, notes }, g.getSettings(), { autoplay: true, buffer: buf });
     const st = g.game.getState();
-    const paths = st.chart.notes.map((n) => [n.tileMotion.ease.toFixed(3), n.tileMotion.sway.toFixed(3)].join(','));
-    const nonZero = st.chart.notes.every((n) => Math.abs(n.tileMotion.ease) > 0.001 && Math.abs(n.tileMotion.sway) > 0.001);
-    const unique = new Set(paths).size === paths.length;
+    const eng = st.engine;
+    const cfgOk = st.laneCount === 4 && eng && Math.abs(eng.beatDuration - 0.5) < 1e-9 && eng.beatsPerTile === 2 && Math.abs(eng.gridGap - 1) < 1e-9
+      && Math.abs(eng.travelTime * (1 + eng.exitFraction) - eng.gridGap) < 1e-9;
+    // at -0.5 s the first tile (target 0 s) must be on the board, one at a time
+    g.audio._setSongTimeOverride(-0.5);
+    st.phase = 'playing';
+    g.game.update(0.016);
+    const first = eng.active;
+    const oneActive = !!first && first.lane >= 0 && first.lane < 4;
+    const nextBefore = eng.spawned;
+    g.game.update(0.016);
+    const stillOne = eng.spawned === nextBefore && eng.active === first;
+    // a tap plays one beat segment (or none in full-song mode) and the tile keeps sliding off
+    const hitPos = eng.tilePosition(first, first.targetTime + eng.travelTime * eng.exitFraction * 0.5);
+    const slidesOff = hitPos > 1;
     g.game.quitGame();
-    return { pass: paths.length > 2 && nonZero && unique, detail: 'notes=' + paths.length + ' unique=' + new Set(paths).size + ' nonZero=' + nonZero };
+    g.audio._setSongTimeOverride(null);
+    return { pass: cfgOk && oneActive && stillOne && slidesOff && st.soundMode === 'beat', detail: `lanes=${st.laneCount} beat=${eng.beatDuration} bpt=${eng.beatsPerTile} gap=${eng.gridGap} active=${oneActive} stillOne=${stillOne} slide=${hitPos.toFixed(2)} sound=${st.soundMode}` };
   });
 
   const passed = results.filter((r) => r.pass).length;

@@ -35,21 +35,24 @@ immediately playable.
 
 | Action | Default key |
 | --- | --- |
-| Green lane | `A` |
-| Red lane | `S` |
-| Yellow lane | `D` |
-| Blue lane | `F` |
-| Orange lane | `G` |
+| Pink lane | `A` |
+| Purple lane | `S` |
+| Blue lane | `D` |
+| Cyan lane | `F` |
 | Star Power | `Space` |
 | Pause | `Esc` |
-| Strums / all lanes (touch) | on-screen lane pads |
+| Lane tap (touch / mouse) | on-screen lane pads |
 
-- All bindings are **remappable** in **Settings → Key bindings**.
-- **Left-handed** mode mirrors the highway (Settings).
-- Touch play works on phones/tablets; a connected gamepad is also supported.
+- The neon board has **4 equal lanes and one active tile at a time**.
+- Each new tile uses a random lane that is different from the previous tile.
+- Tile height follows beat spacing. Long tiles marked **HOLD** need press and hold; release early and the tile counts as a miss.
+- Import Music has a single-file **Upload Audio File** button. It detects BPM and first beat, shows them, and lets you correct both before regenerating charts.
+- Bindings are **remappable** for the 4 lanes in **Settings → Key bindings**.
+- Touch and mouse play work on phones/tablets and computers.
 
-**Scoring:** Perfect 100, Good 50. Combo multiplier up to ×4 (every 10 notes).
-**Star Power** fills as you hit notes; press `Space` when full to double scoring for a few seconds.
+**Scoring:** Perfect 100, Great 75, Good 50, Miss 0 (scaled by difficulty). Combo multiplier up to ×4 (every 10 notes).
+**Star Power** fills as you hit tiles; press `Space` when full to double scoring for a few seconds.
+- Tile timing comes from the song BPM and first-beat offset. A song without these values cannot be played until they are added in the Editor.
 
 ### Game modes
 - **Ubuzima (Lives)** — start with **3 hearts**; a miss costs a heart. Lose all three and the song fails.
@@ -110,7 +113,7 @@ ISHEMA Piano Beatz is a **Progressive Web App**:
 
 ### Option A — Import in the game (recommended)
 1. Open **Import**.
-2. Choose a folder (or drag files in). Supported: `MP3, WAV, OGG, M4A, FLAC, AAC, OPUS`.
+2. Choose a folder (or drag files in). Supported: `MP3, WAV, OGG, M4A, FLAC, AAC, OPUS` and video `MP4, M4V, MOV, WEBM, OGV` (the audio track is used for notes; video plays behind the board).
 3. Tick **Tag as Rwandan** to put them in the Rwandan tab.
 4. Press import. Files are processed one at a time with a progress bar. Each song is:
    - decoded, read for ID3 tags (title / artist / album / embedded cover) with a cleaned-filename fallback,

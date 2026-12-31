@@ -88,6 +88,95 @@ export function estimateBPM(envData, hop, sr) {
   return { bpm: +bpm.toFixed(2), offset: +offsetSec.toFixed(4) };
 }
 
+/* Pure beat grid from BPM and first beat. Used when the player corrects
+   timing by hand, and as a fallback when no beat can be tracked. */
+export function buildBeatGrid(bpm, offset, duration) {
+  const beat = 60 / Number(bpm);
+  const out = [];
+  if (!(beat > 0) || !Number.isFinite(beat) || !Number.isFinite(Number(offset))) return out;
+  const end = Number.isFinite(Number(duration)) && Number(duration) > 0 ? Number(duration) : Number(offset) + 300;
+  let t = Number(offset);
+  if (t < 0) t += Math.ceil(-t / beat - 1e-9) * beat;
+  for (; t <= end + 1e-9; t += beat) out.push(+t.toFixed(4));
+  return out;
+}
+
+/* Pull every beat time onto the nearest onset peak (inside a small window
+   around the grid beat). The order stays increasing and times stay >= 0. */
+export function snapBeatsToEnv(beats, envData, windowSec = 0.05) {
+  if (!Array.isArray(beats) || !beats.length) return [];
+  if (!envData || !envData.env || !envData.env.length || !envData.sr || !envData.hop) {
+    return beats.slice();
+  }
+  const env = envData.env;
+  const fr = envData.sr / envData.hop;
+  const win = Math.max(1, Math.round(windowSec * fr));
+  const out = [];
+  for (const b of beats) {
+    const c = Math.max(0, Math.min(env.length - 1, Math.round(b * fr)));
+    let best = c;
+    let bestV = env[c];
+    for (let i = Math.max(0, c - win); i <= Math.min(env.length - 1, c + win); i++) {
+      if (env[i] > bestV) { bestV = env[i]; best = i; }
+    }
+    out.push(+Math.max(0, best / fr).toFixed(4));
+  }
+  for (let i = 1; i < out.length; i++) {
+    if (out[i] <= out[i - 1]) out[i] = +(out[i - 1] + 0.02).toFixed(4);
+  }
+  return out;
+}
+
+/* Dynamic-programming beat tracker on the onset envelope. The prior period
+   comes from the estimated BPM, but the step may stretch or shrink within
+   0.55x..1.75x so tempo changes stay on the real beats. */
+export function trackBeats(envData, opts = {}) {
+  const env = envData && envData.env;
+  if (!env || !env.length || !envData.sr || !envData.hop) return [];
+  const bpm = Number(opts.bpm);
+  if (!(bpm > 0)) return [];
+  const fr = envData.sr / envData.hop;
+  const rawDur = Number(opts.duration);
+  const duration = Number.isFinite(rawDur) && rawDur > 0 ? rawDur : env.length / fr;
+  const N = Math.min(env.length, Math.ceil(duration * fr) + 1);
+  const period = (60 / bpm) * fr;
+  if (N < 4 || !(period > 1)) return [];
+  let max = 0;
+  for (let i = 0; i < N; i++) if (env[i] > max) max = env[i];
+  if (!(max > 0)) return [];
+  const minD = Math.max(2, Math.round(period * 0.55));
+  const maxD = Math.max(minD + 1, Math.round(period * 1.75));
+  const tightness = Number.isFinite(Number(opts.tightness)) ? Number(opts.tightness) : 1.5;
+  const score = new Float64Array(N);
+  const prev = new Int32Array(N).fill(-1);
+  for (let i = 0; i < N; i++) {
+    score[i] = env[i] / max;
+    let best = -1, bestVal = -Infinity;
+    for (let d = minD; d <= maxD; d++) {
+      const j = i - d;
+      if (j < 0) break;
+      const r = Math.log(d / period);
+      const v = score[j] - tightness * r * r;
+      if (v > bestVal) { bestVal = v; best = j; }
+    }
+    if (best >= 0 && bestVal > 0) { score[i] += bestVal; prev[i] = best; }
+  }
+  let end = 0;
+  for (let i = 1; i < N; i++) if (score[i] > score[end]) end = i;
+  const idxs = [];
+  for (let i = end; i >= 0; i = prev[i]) idxs.push(i);
+  idxs.reverse();
+  const minGap = 0.45 * (60 / bpm);
+  const out = [];
+  for (const idx of idxs) {
+    const t = idx / fr;
+    if (t < 0 || t > duration) continue;
+    if (out.length && t - out[out.length - 1] < minGap) continue;
+    out.push(+t.toFixed(4));
+  }
+  return out;
+}
+
 const PATTERN_POOL = [
   [0, 1, 2, 3, 4],
   [4, 3, 2, 1, 0],
@@ -176,16 +265,38 @@ export async function analyzeBuffer(buffer, opts = {}) {
   const onProgress = opts.onProgress || null;
   const envData = await computeOnsetEnvelope(buffer, onProgress);
   let { bpm, offset } = estimateBPM(envData, envData.hop, envData.sr);
-  if (opts.bpm) bpm = opts.bpm;
-  if (typeof opts.offset === 'number') offset = opts.offset;
+  // A caller-supplied BPM/offset (for example after manual correction) must
+  // be used exactly. Never fall back to a guessed value.
+  const manualBpm = opts.bpm != null && Number.isFinite(Number(opts.bpm)) && Number(opts.bpm) > 0;
+  const manualOffset = typeof opts.offset === 'number' && Number.isFinite(opts.offset);
+  if (manualBpm) bpm = Number(opts.bpm);
+  if (manualOffset) offset = opts.offset;
+  let beats;
+  if (manualBpm || manualOffset) {
+    // Corrected timing: exact grid, then pulled onto nearby onsets.
+    beats = snapBeatsToEnv(buildBeatGrid(bpm, offset, buffer.duration), envData, Math.min(0.05, 0.15 * 60 / bpm));
+  } else {
+    // Detected beats follow real onsets and tempo changes when they can be
+    // tracked; the snapped grid is the fallback for sparse audio.
+    const tracked = trackBeats(envData, { bpm, offset, duration: buffer.duration });
+    beats = tracked.length >= 4
+      ? tracked
+      : snapBeatsToEnv(buildBeatGrid(bpm, offset, buffer.duration), envData, 0.05);
+  }
   const master = generateMaster({ bpm, offset, duration: buffer.duration, envData, seed: opts.seed || 7 });
   const charts = {};
   for (const d of DIFFS) {
     if (onProgress) onProgress(1, d);
     await nextFrame();
-    charts[d] = { bpm, offset, notes: deriveDifficulty(master, d) };
+    charts[d] = { bpm, offset, beats, notes: deriveDifficulty(master, d) };
   }
-  return { bpm, offset, charts, envData };
+  return { bpm, offset, beats, charts, envData };
+}
+
+/* Detect BPM, first beat and every beat time for one audio buffer. */
+export async function detectBeats(buffer, opts = {}) {
+  const res = await analyzeBuffer(buffer, opts);
+  return { bpm: res.bpm, offset: res.offset, beats: res.beats };
 }
 
 export function regenerateCharts(buffer, bpm, offset, seed = 7) {

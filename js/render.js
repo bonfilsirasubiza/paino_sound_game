@@ -18,7 +18,9 @@ const LANE_GLOW = [C.hex4ade80, C.hexf87171, C.hexfbbf24, C.hex60a5fa, C.hexc084
 
 let canvas, ctx;
 let dpr = Math.max(1, window.devicePixelRatio || 1);
-let W = 0, H = 0;
+let W = STAGE_W, H = STAGE_H;
+let safeTop = 0, safeBottom = 0;
+let resizeHandler = null, orientationHandler = null;
 let theme = 'neon';
 let leftHanded = false;
 let laneCount = 4; // 'tiles' = 4 lanes (default), 'guitar' = 5
@@ -92,44 +94,76 @@ function ensurePhotoImg() {
 export function init(c) {
   canvas = c;
   ctx = canvas.getContext('2d', { alpha: true });
+  resizeHandler = resize;
+  orientationHandler = () => setTimeout(resize, 200);
   resize();
-  window.addEventListener('resize', resize);
-  window.addEventListener('orientationchange', () => setTimeout(resize, 200));
+  window.addEventListener('resize', resizeHandler);
+  window.addEventListener('orientationchange', orientationHandler);
   initBeams();
   ensureBoardImg();
   ensurePhotoImg();
 }
 
+// Remove window listeners on unmount / page shutdown.
+export function destroy() {
+  if (resizeHandler) window.removeEventListener('resize', resizeHandler);
+  if (orientationHandler) window.removeEventListener('orientationchange', orientationHandler);
+  resizeHandler = null;
+  orientationHandler = null;
+  stopNeonVideo();
+}
+
 export function getCanvas() { return canvas; }
 
-// Layout the 430x860 stage inside the window: contain by height, centre it,
-// and leave the sides for the blurred backdrop.
+// Layout the portrait neon stage. On phones it fills the viewport (full height,
+// safe areas kept). On desktop/tablet it is a centred portrait board.
 function resize() {
   dpr = Math.max(1, window.devicePixelRatio || 1);
   const winW = window.innerWidth;
   const winH = window.innerHeight;
-  const scale = Math.min(winW / STAGE_W, winH / STAGE_H);
-  const w = STAGE_W * scale;
-  const h = STAGE_H * scale;
+  const fill = winW <= 600 && winH >= winW * 1.18;
+  let scale, w, h;
+  if (fill) {
+    W = STAGE_W;
+    H = STAGE_W * (winH / winW);
+    scale = winW / STAGE_W;
+    w = winW; h = winH;
+  } else {
+    scale = Math.min(winW / STAGE_W, winH / STAGE_H);
+    W = STAGE_W; H = STAGE_H;
+    w = STAGE_W * scale; h = STAGE_H * scale;
+  }
   stageCss = { x: (winW - w) / 2, y: (winH - h) / 2, w, h, scale };
-  W = STAGE_W;
-  H = STAGE_H;
   canvas.width = Math.floor(winW * dpr);
   canvas.height = Math.floor(winH * dpr);
   canvas.style.width = winW + 'px';
   canvas.style.height = winH + 'px';
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  // Keep DOM overlays (pause button, HUD) inside the stage.
   if (typeof document !== 'undefined') {
     const root = document.documentElement;
+    const cs = getComputedStyle(root);
+    const sat = parseFloat(cs.getPropertyValue('--sat')) || 0;
+    const sab = parseFloat(cs.getPropertyValue('--sab')) || 0;
+    safeTop = fill ? sat / scale : 0;
+    safeBottom = fill ? sab / scale : 0;
     root.style.setProperty('--stage-top', Math.round(stageCss.y) + 'px');
     root.style.setProperty('--stage-right', Math.round(winW - stageCss.x - stageCss.w) + 'px');
     root.style.setProperty('--stage-left', Math.round(stageCss.x) + 'px');
     root.style.setProperty('--stage-bottom', Math.round(winH - stageCss.y - stageCss.h) + 'px');
     root.style.setProperty('--stage-width', Math.round(stageCss.w) + 'px');
     root.style.setProperty('--stage-height', Math.round(stageCss.h) + 'px');
+    // DOM pause button sits in the lower control row of the board.
+    const px = stageCss.x + (W * 0.69) * scale;
+    const py = stageCss.y + (H - safeBottom - 58) * scale;
+    root.style.setProperty('--neon-pause-left', Math.round(px) + 'px');
+    root.style.setProperty('--neon-pause-top', Math.round(py) + 'px');
+    root.style.setProperty('--neon-pause-size', Math.max(48, Math.min(56, Math.round(50 * scale))) + 'px');
   }
 }
+
+// Active tile rectangle in stage pixels, refreshed on every drawn frame.
+// Touch input uses it to accept only touches on the moving tile.
+let activeTileRect = null;
 
 // Map CSS client pixels (touch/mouse) into the logical 430x860 stage.
 function clientToStage(x, y) {
@@ -137,6 +171,16 @@ function clientToStage(x, y) {
     x: (x - stageCss.x) / stageCss.scale,
     y: (y - stageCss.y) / stageCss.scale
   };
+}
+
+// Touch hit test: returns the lane only when the touch lands on the moving
+// tile (with a small finger margin). Anything else returns -1 and is ignored.
+export function laneFromPoint(clientX, clientY) {
+  if (!activeTileRect) return -1;
+  const p = clientToStage(clientX, clientY);
+  const r = activeTileRect;
+  if (p.x < r.left || p.x > r.right || p.y < r.top || p.y > r.bottom) return -1;
+  return r.lane;
 }
 
 function applyStageTransform() {
@@ -152,9 +196,9 @@ export function setTheme(t) {
 }
 export function setLeftHanded(v) { leftHanded = v; }
 export function getTheme() { return theme; }
-export function setLanes(n) { laneCount = (n === 5) ? 5 : 4; }
+export function setLanes() { laneCount = 4; }
 export function getLanes() { return laneCount; }
-export function setBoardStyle(style) { boardStyle = style === 'tiles' ? 'tiles' : 'classic'; }
+export function setBoardStyle() { boardStyle = 'neon'; }
 export function getBoardStyle() { return boardStyle; }
 
 function initBeams() {
@@ -205,6 +249,83 @@ export function setBoardBg(mode) {
 // where to touch (input maps touches to lanes by x-position on the canvas).
 let touchMode = false;
 export function setTouchMode(on) { touchMode = !!on; }
+
+// Uploaded video plays behind the board. It has no sound of its own: the
+// decoded audio track drives the music and the audio clock. The video element
+// is kept in sync with the song clock every frame.
+let neonVideo = null;
+let neonVideoUrl = null;
+let neonVideoSongId = null;
+
+function stopNeonVideo() {
+  if (neonVideo) {
+    try { neonVideo.pause(); } catch (e) {}
+    try { neonVideo.removeAttribute('src'); neonVideo.load(); } catch (e) {}
+    try { neonVideo.remove(); } catch (e) {}
+  }
+  if (neonVideoUrl) {
+    try { URL.revokeObjectURL(neonVideoUrl); } catch (e) {}
+  }
+  neonVideo = null;
+  neonVideoUrl = null;
+  neonVideoSongId = null;
+}
+
+function ensureNeonVideo(song) {
+  if (!song || !song.videoBlob || typeof document === 'undefined' || typeof URL === 'undefined' || !URL.createObjectURL) {
+    if (neonVideo) stopNeonVideo();
+    return;
+  }
+  if (neonVideo && neonVideoSongId === song.id) return;
+  stopNeonVideo();
+  try {
+    const blob = (typeof Blob !== 'undefined' && song.videoBlob instanceof Blob)
+      ? song.videoBlob
+      : new Blob([song.videoBlob], { type: song.videoMime || 'video/mp4' });
+    const url = URL.createObjectURL(blob);
+    const el = document.createElement('video');
+    el.muted = true;
+    el.defaultMuted = true;
+    el.playsInline = true;
+    el.setAttribute('playsinline', '');
+    el.setAttribute('muted', '');
+    el.preload = 'auto';
+    el.src = url;
+    el.style.cssText = 'position:fixed;left:-9999px;top:0;width:2px;height:2px;opacity:0;pointer-events:none;';
+    document.body.appendChild(el);
+    neonVideo = el;
+    neonVideoUrl = url;
+    neonVideoSongId = song.id;
+  } catch (e) {
+    stopNeonVideo();
+  }
+}
+
+function syncNeonVideo(s) {
+  if (!neonVideo) return;
+  const active = !!(s && (s.phase === 'playing' || s.phase === 'countdown' || s.phase === 'paused'));
+  if (!active || s.phase === 'paused') {
+    if (!neonVideo.paused) { try { neonVideo.pause(); } catch (e) {} }
+    return;
+  }
+  const t = Number.isFinite(s.songTime) ? s.songTime : 0;
+  if (t < 0) {
+    if (neonVideo.readyState >= 1 && neonVideo.currentTime > 0.05) {
+      try { neonVideo.currentTime = 0; } catch (e) {}
+    }
+    if (!neonVideo.paused) { try { neonVideo.pause(); } catch (e) {} }
+    return;
+  }
+  const dur = Number.isFinite(neonVideo.duration) && neonVideo.duration > 0 ? neonVideo.duration : Infinity;
+  const target = Math.max(0, Math.min(Math.max(0, dur - 0.05), t));
+  if (neonVideo.readyState >= 1 && Math.abs(neonVideo.currentTime - target) > 0.3) {
+    try { neonVideo.currentTime = target; } catch (e) {}
+  }
+  if (neonVideo.paused) {
+    const p = neonVideo.play();
+    if (p && typeof p.catch === 'function') p.catch(() => {});
+  }
+}
 function stageColors(e) {
   if (boardBg === 'default') return { a: STAGE_A[e], b: STAGE_B[e], ink: null };
   return { a: BOARD_BG[boardBg].a, b: BOARD_BG[boardBg].b, ink: BOARD_BG[boardBg].ink };
@@ -218,10 +339,29 @@ function boardTheme() {
 }
 
 function geom() {
-  // Vertical board: lanes are straight, top-to-bottom columns (no perspective).
-  const hitLineY = H - Math.max(70, Math.min(110, H * 0.14));
-  const halfAtHit = Math.min(W * 0.44, 360);
-  return { W, H, hitLineY, horizonY: 0, halfAtHit, halfAtHorizon: halfAtHit, centerX: W / 2 };
+  // Four equal straight columns fill the portrait stage. The board runs from
+  // just below the HUD to a hit line close to the bottom, so tiles get the
+  // longest possible path on phones and on desktop. A compact control row
+  // (pads, pause button, STAR pill) sits under the hit line.
+  // The path fills the whole stage: no HUD block above it and only the hit
+  // line below it, so tiles travel the longest possible distance.
+  const hitLineY = H - safeBottom - Math.max(34, H * 0.052);
+  const boardTop = safeTop;
+  const halfAtHit = W / 2;
+  return {
+    W, H, hitLineY, horizonY: boardTop, boardTop, halfAtHit, halfAtHorizon: halfAtHit,
+    centerX: W / 2, laneW: W / laneCount, safeTop, safeBottom
+  };
+}
+
+// Extra travel past the hit line (as a fraction of the travel time) until the
+// tile has fully left the bottom of the stage. The engine uses this so a tile
+// leaves the screen exactly when the next tile is allowed to start.
+export function exitFraction() {
+  const g = geom();
+  const denom = g.hitLineY - g.boardTop;
+  if (!(denom > 0)) return 0.12;
+  return Math.max(0.02, (g.H - g.hitLineY) / denom);
 }
 
 export const TRAVEL_BASE = { easy: 2.6, normal: 2.2, hard: 1.9, expert: 1.6 };
@@ -272,83 +412,1081 @@ function laneNorm(lane) {
 }
 
 export function laneFromX(x) {
-  const g = geom();
   const lx = clientToStage(x, 0).x;
-  const norm = (lx - g.centerX) / g.halfAtHit;
-  if (norm < -1.05 || norm > 1.05) return -1;
-  let lane = Math.floor(((Math.max(-1, Math.min(0.999, norm)) + 1) / 2) * laneCount);
+  if (lx < 0 || lx >= W) return -1;
+  let lane = Math.floor(lx / (W / laneCount));
   if (leftHanded) lane = laneCount - 1 - lane;
   return Math.max(0, Math.min(laneCount - 1, lane));
 }
 
-export function draw(gameState, dt = 0.016) {
-  particles.update(dt);
-  lastDt = dt;
-  const s = gameState;
-  const e = theme;
-  if (s && s.laneCount) laneCount = s.laneCount;
-  const g = geom();
-  const reduce = s && s.settings ? s.settings.reduceEffects : false;
-  fxReduce = !!reduce;
+// ===========================================================================
+// NEON 4-LANE BOARD (reference look)
+// Deep navy/purple stage, pink/purple/cyan/blue neon, glossy rounded tile with
+// white border and dot, light trails, glowing hit line and note pads, beat
+// equalizer and waves, floating notes, dimmed artist photo behind the lanes.
+// ===========================================================================
+const NEON_TOP = [C.hexff5fa8, C.hexd946ef, C.hex168bff, C.hex22d3ee];
+const NEON_BOTTOM = [C.hexff2dce, C.hex8b5cf6, C.hex0755e8, C.hex0755e8];
+const NEON_EDGE = [C.hexff2dce, C.hexa855f7, C.hex168bff, C.hex22d3ee];
+const NEON_FLOAT_NOTES = [
+  { x: 0.09, y: 0.30, r: 19, g: '\u266A', c: 0, sp: 0.010 },
+  { x: 0.91, y: 0.25, r: 24, g: '\u266B', c: 3, sp: 0.013 },
+  { x: 0.86, y: 0.38, r: 17, g: '\u266A', c: 2, sp: 0.011 },
+  { x: 0.13, y: 0.57, r: 15, g: '\u266B', c: 1, sp: 0.009 },
+  { x: 0.88, y: 0.72, r: 20, g: '\u266A', c: 2, sp: 0.012 },
+  { x: 0.10, y: 0.80, r: 22, g: '\u266A', c: 0, sp: 0.008 }
+];
 
-  // Section A: blurred, dimmed backdrop fills the wide-screen letterbox area.
-  drawLetterbox();
+function neonBeatInfo(s) {
+  const beat = (s && s.engine && s.engine.beatDuration) || 0.5;
+  const t = (s && Number.isFinite(s.songTime)) ? s.songTime : 0;
+  const beats = t / beat;
+  const phase = ((beats % 1) + 1) % 1;
+  return { beat, beats, phase, pulse: Math.pow(1 - phase, 2.2) };
+}
 
-  ctx.save();
-  applyStageTransform();
-  ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.clip();
+function starPath(c, cx, cy, outer, inner) {
+  c.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const r = i % 2 ? inner : outer;
+    const a = -Math.PI / 2 + i * Math.PI / 5;
+    const x = cx + Math.cos(a) * r;
+    const y = cy + Math.sin(a) * r;
+    if (i === 0) c.moveTo(x, y); else c.lineTo(x, y);
+  }
+  c.closePath();
+}
 
-  // Section B: photo + purple overlay + vignette + synthwave grid + bokeh.
-  drawStageBackground(g, s, e, reduce, dt);
+function neonLaneCenter(g, lane) {
+  const disp = leftHanded ? laneCount - 1 - lane : lane;
+  return (disp + 0.5) * g.laneW;
+}
 
-  const tiles = !!(s && s.boardStyle === 'tiles' && (s.phase === 'playing' || s.phase === 'countdown' || s.phase === 'paused'));
-  if (!tiles && !reduce) drawBeams(dt, e);
+function padCenter(g, lane) {
+  return {
+    x: neonLaneCenter(g, lane),
+    y: g.hitLineY + Math.min(20, g.laneW * 0.19)
+  };
+}
 
-  // Section C: play-area frame and lane separators.
-  drawHighway(g, e, s);
-  drawLaneHighlights(g, s);
+// Endless top-to-bottom marquee helper: 0..1 with smooth wrap.
+function wrap01(v) {
+  return ((v % 1) + 1) % 1;
+}
 
-  if (s && (s.phase === 'playing' || s.phase === 'countdown')) {
-    // Section G/H: tiles painted from the audio clock.
-    if (tiles) drawTiles(g, s, e, reduce); else drawSustainsAndNotes(g, s);
-    drawHitLine(g, s, e);
-    if (tiles) drawHitRipples(g, s, e, reduce);
-    particles.draw(ctx);
-  } else {
-    particles.draw(ctx);
+// Tile height follows beat spacing: close beats (fast songs) get short tiles,
+// wider gaps (slow songs) get taller tiles. Long hold tiles add one beat of
+// height and are capped so they stay readable on the board.
+function neonTileHeight(g, eng, tile) {
+  const boardH = g.hitLineY - g.boardTop;
+  const beat = (eng && eng.beatDuration) || (tile && tile.beatDuration) || 0.5;
+  const beatPx = boardH * Math.min(1.15, beat);
+  const tapH = Math.min(boardH * 0.30, g.laneW * 1.9, Math.max(boardH * 0.13, beatPx * 0.46));
+  const height = tile && tile.hold
+    ? Math.min(boardH * 0.58, tapH + beatPx * 0.55)
+    : tapH;
+  return { tapH, height, boardH, beatPx };
+}
+
+function neonAnim(s, dt) {
+  if (!s || s.phase === 'paused') return 0;
+  return dt;
+}
+
+function drawNeonBackdrop(g, s, reduce) {
+  const bg = ctx.createLinearGradient(0, 0, 0, H);
+  bg.addColorStop(0, C.hex150b2e);
+  bg.addColorStop(0.45, C.hex0b0620);
+  bg.addColorStop(1, C.hex05030c);
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, W, H);
+
+  // uploaded video: cover-fit behind the lanes, dimmed so tiles stay readable
+  const vid = (s && neonVideo && neonVideo.readyState >= 2 && neonVideo.videoWidth) ? neonVideo : null;
+  if (vid) {
+    const sc = Math.max(W / vid.videoWidth, H / vid.videoHeight);
+    const vw = vid.videoWidth * sc, vh = vid.videoHeight * sc;
+    ctx.save();
+    ctx.globalAlpha = 0.86;
+    ctx.drawImage(vid, (W - vw) / 2, (H - vh) / 2, vw, vh);
+    ctx.restore();
+    const wash = ctx.createLinearGradient(0, 0, 0, H);
+    wash.addColorStop(0, 'rgba(5,3,18,0.38)');
+    wash.addColorStop(0.5, 'rgba(5,3,18,0.26)');
+    wash.addColorStop(1, 'rgba(5,3,18,0.50)');
+    ctx.fillStyle = wash;
+    ctx.fillRect(0, 0, W, H);
   }
 
-  if (s && (s.phase === 'playing' || s.phase === 'countdown' || s.phase === 'paused')) {
-    // Section O layer order: meters -> combo -> judgement -> HUD -> progress.
-    drawMeters(g, s, e);
-    drawCombo(g, s, e);
-    drawJudgeText(g, s, e);
-    drawHUD(g, s, e);
-    drawProgressBar(g, s);
-    if (s.phase === 'countdown') drawCountdown(g, s);
-    if (s.phase === 'paused') drawPausedOverlay(g, s);
+  // pink / purple / blue neon glows
+  const glows = [
+    [W * 0.15, H * 0.26, W * 0.75, 'rgba(255,45,206,0.24)'],
+    [W * 0.88, H * 0.42, W * 0.85, 'rgba(22,139,255,0.22)'],
+    [W * 0.5, H * 0.64, W * 0.95, 'rgba(168,85,247,0.20)'],
+    [W * 0.5, H * 0.05, W * 0.9, 'rgba(7,85,232,0.16)']
+  ];
+  for (const [x, y, r, col] of glows) {
+    const rg = ctx.createRadialGradient(x, y, 0, x, y, r);
+    rg.addColorStop(0, col);
+    rg.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = rg;
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  // artist photo, dimmed and tinted, behind the lanes
+  const art = (!vid && boardImg && boardImg.width) ? boardImg : (!vid && photoImg && photoImg.width ? photoImg : null);
+  if (art) {
+    const sc = Math.max(W / art.width, H / art.height);
+    const iw = art.width * sc, ih = art.height * sc;
+    ctx.save();
+    ctx.globalAlpha = 0.44;
+    ctx.drawImage(art, (W - iw) / 2, (H - ih) * 0.42, iw, ih);
+    ctx.restore();
+    // cool violet wash keeps the lanes readable even on bright photos
+    ctx.fillStyle = 'rgba(15,8,52,0.42)';
+    ctx.fillRect(0, 0, W, H);
+    const fade = ctx.createLinearGradient(0, 0, 0, H);
+    fade.addColorStop(0, 'rgba(8,4,30,0.74)');
+    fade.addColorStop(0.22, 'rgba(8,4,30,0.14)');
+    fade.addColorStop(0.58, 'rgba(8,4,30,0.24)');
+    fade.addColorStop(0.8, 'rgba(8,4,30,0.64)');
+    fade.addColorStop(1, 'rgba(5,3,12,0.94)');
+    ctx.fillStyle = fade;
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  // equal lane columns (slightly different shade so the 4 lanes read clearly)
+  for (let i = 0; i < laneCount; i++) {
+    ctx.fillStyle = i % 2 ? 'rgba(10,6,38,0.26)' : 'rgba(20,10,62,0.18)';
+    ctx.fillRect(i * g.laneW, 0, g.laneW, H);
+  }
+}
+
+function drawNeonEqualizer(g, s, reduce) {
+  const info = neonBeatInfo(s);
+  const baseY = g.safeTop + Math.max(112, H * 0.126);
+  const maxH = 34;
+  const n = 14;
+  const bw = 5, gap = 3;
+  const groupW = n * bw + (n - 1) * gap;
+  const step = reduce ? 0 : info.beats * 1.15;
+  ctx.save();
+  for (let side = 0; side < 2; side++) {
+    const x0 = side === 0 ? 10 : W - 10 - groupW;
+    const col = side === 0 ? C.hexff2dce : C.hex22d3ee;
+    for (let i = 0; i < n; i++) {
+      const energy = 0.28 + 0.72 * Math.abs(Math.sin(i * 0.83 + side * 1.7 + step + 0.4));
+      const kick = 0.55 + 0.45 * info.pulse;
+      const h = Math.max(5, maxH * energy * kick);
+      const x = x0 + i * (bw + gap);
+      const y = baseY - h;
+      ctx.fillStyle = col;
+      ctx.globalAlpha = 0.55 + 0.4 * (h / maxH);
+      if (!reduce) { ctx.shadowBlur = 10; ctx.shadowColor = col; }
+      roundRect(ctx, x, y, bw, h, 2);
+      ctx.fill();
+      ctx.globalAlpha = 0.35;
+      ctx.fillStyle = C.hexffffff;
+      roundRect(ctx, x + 1, y + 1, bw - 2, Math.min(3, h * 0.3), 1);
+      ctx.fill();
+    }
   }
   ctx.restore();
 }
 
-// Physical-coordinate blurred backdrop behind the centred portrait stage.
+function drawNeonWave(c, yBase, amp, freq, phase, width, color, alpha, fill) {
+  ctx.save();
+  ctx.beginPath();
+  const steps = 32;
+  for (let i = 0; i <= steps; i++) {
+    const x = (i / steps) * width;
+    const y = yBase + Math.sin((i / steps) * freq + phase) * amp + Math.sin((i / steps) * freq * 2.3 + phase * 1.7) * amp * 0.35;
+    if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  }
+  if (fill) {
+    ctx.lineTo(width, yBase + amp * 3 + 40);
+    ctx.lineTo(0, yBase + amp * 3 + 40);
+    ctx.closePath();
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = color;
+    ctx.globalAlpha = alpha;
+    ctx.fill();
+  } else {
+    ctx.strokeStyle = color;
+    ctx.globalAlpha = alpha;
+    ctx.lineWidth = 2.5;
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawNeonTopWaves(g, s, reduce) {
+  const info = neonBeatInfo(s);
+  // Waves stream from the top of the band to the bottom, endlessly. Their
+  // speed is tied to beats (so faster songs move faster) and their glow and
+  // thickness pulse on every beat.
+  const bandTop = g.safeTop + Math.max(84, H * 0.096);
+  const bandBottom = g.boardTop + Math.max(16, H * 0.022);
+  const bandH = Math.max(18, bandBottom - bandTop);
+  const pulse = reduce ? 0 : info.pulse;
+  const grad = ctx.createLinearGradient(0, 0, W, 0);
+  grad.addColorStop(0, C.hexff2dce);
+  grad.addColorStop(0.38, C.hexa855f7);
+  grad.addColorStop(0.72, C.hex168bff);
+  grad.addColorStop(1, C.hex22d3ee);
+  const shadowCols = [C.hexff2dce, C.hexa855f7, C.hex22d3ee];
+  ctx.save();
+  ctx.lineCap = 'round';
+  const layers = 3;
+  for (let k = 0; k < layers; k++) {
+    const q = reduce ? 0.25 + k * 0.25 : wrap01(info.beats * 0.5 + k / layers + 0.08);
+    const yBase = bandTop + q * bandH;
+    const edge = reduce ? 1 : Math.min(1, Math.sin(Math.PI * q) * 2.4);
+    const amp = (5 + 4 * pulse) * (0.55 + 0.45 * edge);
+    const phase = (reduce ? 0.4 : info.beats * Math.PI * 0.55) + k * 1.35;
+    ctx.globalAlpha = (0.30 + 0.55 * (reduce ? 0.4 : info.pulse)) * edge;
+    ctx.strokeStyle = grad;
+    ctx.lineWidth = 2.4 + pulse * 1.4;
+    if (!reduce) { ctx.shadowBlur = 10 + 16 * pulse; ctx.shadowColor = shadowCols[k]; }
+    ctx.beginPath();
+    for (let i = 0; i <= 36; i++) {
+      const x = (i / 36) * W;
+      const yy = yBase + Math.sin((i / 36) * Math.PI * 2.2 + phase) * amp + Math.sin((i / 36) * Math.PI * 5.1 + phase * 1.6) * amp * 0.32;
+      if (i === 0) ctx.moveTo(x, yy); else ctx.lineTo(x, yy);
+    }
+    ctx.stroke();
+    if (k === 0) {
+      ctx.shadowBlur = 0;
+      ctx.globalAlpha *= 0.7;
+      ctx.strokeStyle = 'rgba(255,255,255,0.7)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+  }
+  // bright dot that rides the front wave on every beat
+  const qd = reduce ? 0.5 : wrap01(info.beats * 0.5 + 0.08);
+  const yd = bandTop + qd * bandH;
+  const edgeD = reduce ? 1 : Math.min(1, Math.sin(Math.PI * qd) * 2.4);
+  const bx = (reduce ? 0.32 : wrap01(info.beats * 0.25 + 0.15)) * W;
+  const phD = reduce ? 0.4 : info.beats * Math.PI * 0.55;
+  const ampD = 5 + 4 * pulse;
+  const by = yd + Math.sin((bx / W) * Math.PI * 2.2 + phD) * ampD + Math.sin((bx / W) * Math.PI * 5.1 + phD * 1.6) * ampD * 0.32;
+  ctx.globalAlpha = edgeD;
+  ctx.fillStyle = C.hexffffff;
+  if (!reduce) { ctx.shadowBlur = 12 + 12 * pulse; ctx.shadowColor = C.hexff2dce; }
+  ctx.beginPath();
+  ctx.arc(bx, by, 3.4 + (reduce ? 0 : pulse * 1.2), 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawNeonBottomWaves(g, s, reduce) {
+  const info = neonBeatInfo(s);
+  const base = H - g.safeBottom;
+  const pulse = reduce ? 0 : info.pulse;
+  // The bottom strip is below the hit line; waves wrap inside it so they never
+  // cover tiles, and they scroll from the strip top to the bottom.
+  const stripH = Math.max(44, Math.min(76, (base - g.hitLineY) * 0.62));
+  const bandTop = base - stripH;
+  const bandH = stripH + 10;
+  const cols = [C.hexff2dce, C.hex38bdf8, C.hex22d3ee];
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, bandTop - 8, W, stripH + 18);
+  ctx.clip();
+  const layers = 3;
+  for (let k = 0; k < layers; k++) {
+    const q = reduce ? 0.25 + k * 0.25 : wrap01(info.beats * 0.5 + k / layers + 0.05);
+    const yBase = bandTop + q * bandH;
+    const edge = reduce ? 1 : Math.min(1, Math.sin(Math.PI * q) * 2.2);
+    const amp = 5 + 3 * pulse;
+    const phase = (reduce ? 0.3 : info.beats * Math.PI * 0.9 * (k % 2 ? -1 : 1)) + k * 1.3 + 0.4;
+    drawNeonWave(ctx, yBase, amp, Math.PI * 1.8, phase, W, cols[k], (0.06 + 0.05 * edge) * (0.5 + 0.5 * edge), true);
+    ctx.shadowBlur = reduce ? 0 : 10 + 14 * pulse;
+    ctx.shadowColor = cols[k];
+    drawNeonWave(ctx, yBase, amp, Math.PI * 1.8, phase, W, cols[k], (0.40 + 0.45 * pulse) * edge, false);
+  }
+  ctx.restore();
+}
+
+function drawNeonFloatNotes(g, s, reduce) {
+  const info = neonBeatInfo(s);
+  const top = g.safeTop + Math.max(54, H * 0.07);
+  const bottom = g.hitLineY - 22;
+  const span = Math.max(40, bottom - top);
+  ctx.save();
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  for (const n of NEON_FLOAT_NOTES) {
+    // q grows with beats: notes always travel top -> bottom, faster on fast
+    // songs, and wrap with a fade so the loop is seamless.
+    const speed = 0.11 + n.sp * 5.2;
+    const q = reduce ? n.y : wrap01(n.y + info.beats * speed);
+    const edge = reduce ? 1 : Math.min(1, Math.sin(Math.PI * q) * 2.4);
+    const y = top + q * span;
+    const x = n.x * W + Math.sin(info.beats * Math.PI * 0.5 + n.y * 9) * 5;
+    const pulse = reduce ? 0 : info.pulse;
+    ctx.globalAlpha = (0.34 + 0.34 * pulse) * edge;
+    ctx.fillStyle = NEON_EDGE[n.c];
+    if (!reduce) { ctx.shadowBlur = 8 + 14 * pulse; ctx.shadowColor = NEON_EDGE[n.c]; }
+    else ctx.shadowBlur = 0;
+    const size = n.r * (1 + pulse * 0.10);
+    ctx.font = '700 ' + size.toFixed(1) + 'px "Outfit", system-ui, sans-serif';
+    ctx.fillText(n.g, x, y);
+  }
+  ctx.restore();
+}
+
+function drawNeonLanes(g, s, reduce, info) {
+  // lane press glow
+  if (s) {
+    for (let i = 0; i < laneCount; i++) {
+      const f = s.laneFlash[i] || 0;
+      if (f <= 0.01) continue;
+      const disp = leftHanded ? laneCount - 1 - i : i;
+      const x = disp * g.laneW;
+      const gr = ctx.createLinearGradient(0, g.boardTop, 0, g.hitLineY);
+      gr.addColorStop(0, hexA(NEON_EDGE[i], 0));
+      gr.addColorStop(1, hexA(NEON_EDGE[i], 0.30 * f));
+      ctx.fillStyle = gr;
+      ctx.fillRect(x, g.boardTop, g.laneW, g.hitLineY - g.boardTop);
+    }
+  }
+  // four equal-width lanes, full height; dividers glow pink -> purple -> blue -> cyan
+  ctx.save();
+  for (let i = 0; i <= laneCount; i++) {
+    const x = Math.max(1.5, Math.min(W - 1.5, i * g.laneW));
+    const col = i === 0 ? C.hexff2dce : i === laneCount ? C.hex22d3ee : NEON_EDGE[i % NEON_EDGE.length];
+    const lg = ctx.createLinearGradient(0, 0, 0, H);
+    lg.addColorStop(0, hexA(col, 0.15));
+    lg.addColorStop(0.35, hexA(col, 0.62));
+    lg.addColorStop(0.8, hexA(col, 0.8));
+    lg.addColorStop(1, hexA(col, 0.25));
+    ctx.strokeStyle = lg;
+    ctx.lineWidth = i === 0 || i === laneCount ? 2.5 : 2;
+    if (!reduce) { ctx.shadowBlur = 12; ctx.shadowColor = col; }
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, H);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,255,255,0.30)';
+    ctx.lineWidth = 0.8;
+    ctx.shadowBlur = 0;
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, H);
+    ctx.stroke();
+  }
+  // subtle beat pulse at the board edge
+  if (!reduce && info) {
+    ctx.globalAlpha = 0.08 + info.pulse * 0.08;
+    ctx.fillStyle = C.hexa855f7;
+    ctx.fillRect(0, 0, W, H);
+    ctx.globalAlpha = 1;
+  }
+  // marquee: lane lights stream top -> bottom; speed and glow follow the beat
+  if (info && !reduce) {
+    const beats = info.beats;
+    const pulse = info.pulse;
+    ctx.save();
+    ctx.lineCap = 'round';
+    const ySpan = H + 160;
+    for (let i = 0; i <= laneCount; i++) {
+      const lx = Math.max(1.5, Math.min(W - 1.5, i * g.laneW));
+      const col = i === 0 ? C.hexff2dce : i === laneCount ? C.hex22d3ee : NEON_EDGE[i % NEON_EDGE.length];
+      for (let k = 0; k < 2; k++) {
+        const q = wrap01(beats * 0.5 + i * 0.13 + k * 0.5);
+        const y = -80 + q * ySpan;
+        const edge = Math.min(1, Math.sin(Math.PI * q) * 2.2) * (0.55 + 0.45 * pulse);
+        if (edge <= 0.01) continue;
+        const len = 96 + 34 * pulse;
+        const lg = ctx.createLinearGradient(0, y - len, 0, y);
+        lg.addColorStop(0, hexA(col, 0));
+        lg.addColorStop(1, hexA(col, 0.85 * edge));
+        ctx.strokeStyle = lg;
+        ctx.lineWidth = 2.6 + pulse;
+        ctx.shadowBlur = 8 + 12 * pulse;
+        ctx.shadowColor = col;
+        ctx.globalAlpha = Math.min(1, edge + 0.1);
+        ctx.beginPath();
+        ctx.moveTo(lx, y - len);
+        ctx.lineTo(lx, y);
+        ctx.stroke();
+        ctx.fillStyle = C.hexffffff;
+        ctx.beginPath();
+        ctx.arc(lx, y, 1.8 + 1.4 * pulse, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    // small falling lights down the middle of each lane
+    for (let lane = 0; lane < laneCount; lane++) {
+      const lx = neonLaneCenter(g, lane);
+      const col = NEON_EDGE[lane];
+      for (let k = 0; k < 2; k++) {
+        const q = wrap01(beats * 0.5 + lane * 0.27 + k * 0.5 + 0.19);
+        const y = -30 + q * (H + 60);
+        const edge = Math.min(1, Math.sin(Math.PI * q) * 2.2);
+        ctx.globalAlpha = (0.25 + 0.5 * pulse) * edge;
+        ctx.fillStyle = C.hexffffff;
+        ctx.shadowBlur = 8 + 12 * pulse;
+        ctx.shadowColor = col;
+        ctx.beginPath();
+        ctx.arc(lx + Math.sin(beats * Math.PI + lane) * 7, y, 1.6 + pulse * 1.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
+function drawNeonTile(g, s, reduce, info) {
+  const eng = s && s.engine;
+  activeTileRect = null;
+  if (!eng) return;
+  const tiles = eng.live && eng.live.length ? eng.live : (eng.active ? [eng.active] : []);
+  for (const tile of tiles) drawOneNeonTile(g, s, reduce, info, tile, eng);
+}
+
+function drawOneNeonTile(g, s, reduce, info, tile, eng) {
+  const t = s.songTime;
+  const metrics = neonTileHeight(g, eng, tile);
+  const boardH = metrics.boardH;
+  const fullH = metrics.height;
+  const holding = !!(tile.hold && tile.holding);
+  let th, top, bottom, alpha;
+  if (holding) {
+    // Held tile stays pinned at the hit line while its tail drains.
+    const len = Math.max(0.0001, tile.length || 0.0001);
+    const left = Math.max(0, Math.min(1, (tile.endTime - t) / len));
+    th = Math.max(6, fullH * left);
+    bottom = g.hitLineY;
+    top = bottom - th;
+    alpha = 1;
+  } else {
+    const p = eng.tilePosition ? eng.tilePosition(tile, t) : 1 - (tile.targetTime - t) / tile.travelTime;
+    const pOut = 1 + (tile.exitFraction != null ? tile.exitFraction : 0.12);
+    if (p <= -0.02 || p > pOut + 0.05) return;
+    // The tile's bottom travels at a constant speed: p = 0 at the board top,
+    // p = 1 on the hit line exactly on the beat. It keeps going after the
+    // beat and slides off the bottom of the board out of sight.
+    bottom = g.boardTop + p * boardH;
+    th = fullH;
+    top = bottom - th;
+    alpha = p < 0.06 ? Math.max(0, Math.min(1, p / 0.06)) : 1;
+    if (alpha <= 0) return;
+  }
+  const tw = g.laneW - 16;
+  const cx = neonLaneCenter(g, tile.lane);
+  const x = cx - tw / 2;
+  // Touch target: the moving tile with a generous margin for a finger, only
+  // while this tile can still be hit (not after a hit, miss or late window).
+  if (!tile.hit && !tile.missed && !tile.lateClosed && !(tile.hold && tile.holding)) {
+    activeTileRect = {
+      lane: tile.lane,
+      left: x - 16,
+      right: x + tw + 16,
+      top: top - Math.max(22, th * 0.12),
+      bottom: Math.max(0, Math.min(H, bottom + Math.max(26, th * 0.12)))
+    };
+  }
+  const color = NEON_EDGE[tile.lane];
+  const topCol = NEON_TOP[tile.lane];
+  const botCol = NEON_BOTTOM[tile.lane];
+  const pulse = reduce ? 0 : info.pulse;
+
+  ctx.save();
+  // Keep the tile and its light trails inside the lanes, from above the board
+  // to the bottom of the stage so the tile can slide off out of sight.
+  ctx.beginPath();
+  ctx.rect(0, g.boardTop - 1, W, H - g.boardTop + 1);
+  ctx.clip();
+  ctx.globalAlpha = alpha;
+
+  // upward light trails (thin beams + soft wide glow)
+  if (!reduce) {
+    const trailBase = holding ? fullH : th;
+    const trailLen = trailBase * (0.62 + 0.16 * (tile.index % 3)) + 8;
+    const beam = ctx.createLinearGradient(0, top - trailLen, 0, top + 2);
+    beam.addColorStop(0, hexA(color, 0));
+    beam.addColorStop(1, hexA(color, 0.32));
+    ctx.fillStyle = beam;
+    ctx.fillRect(cx - tw * 0.38, top - trailLen, tw * 0.76, trailLen);
+    for (let i = -1; i <= 1; i++) {
+      const tx = cx + i * tw * 0.27;
+      const len = trailLen * (i === 0 ? 1 : 0.72);
+      const lg = ctx.createLinearGradient(0, top - len, 0, top + 3);
+      lg.addColorStop(0, hexA(color, 0));
+      lg.addColorStop(0.7, hexA(color, 0.45));
+      lg.addColorStop(1, hexA(C.hexffffff, 0.8));
+      ctx.strokeStyle = lg;
+      ctx.lineWidth = i === 0 ? 2.2 : 1.4;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(tx, top - len);
+      ctx.lineTo(tx, top + 3);
+      ctx.stroke();
+    }
+  }
+
+  // 3D glossy rounded tile
+  ctx.save();
+  const scale = 1 + pulse * 0.018;
+  ctx.translate(cx, (top + bottom) / 2);
+  ctx.scale(scale, scale);
+  ctx.translate(-cx, -(top + bottom) / 2);
+  const gr = ctx.createLinearGradient(0, top, 0, bottom);
+  gr.addColorStop(0, topCol);
+  gr.addColorStop(0.52, color);
+  gr.addColorStop(1, botCol);
+  if (!reduce) {
+    ctx.shadowBlur = 26 + pulse * 12;
+    ctx.shadowColor = color;
+  }
+  const rad = Math.min(22, tw * 0.24, Math.max(2, th * 0.45));
+  ctx.fillStyle = gr;
+  roundRect(ctx, x, top, tw, th, rad);
+  ctx.fill();
+  ctx.shadowBlur = 0;
+
+  if (th > 26) {
+    // glossy top light + edge depth
+    const glossH = Math.min(th * 0.55, 90);
+    const gloss = ctx.createLinearGradient(0, top, 0, top + glossH);
+    gloss.addColorStop(0, 'rgba(255,255,255,0.46)');
+    gloss.addColorStop(0.55, 'rgba(255,255,255,0.10)');
+    gloss.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = gloss;
+    roundRect(ctx, x + 3, top + 3, tw - 6, glossH, Math.min(20, tw * 0.22, glossH * 0.45));
+    ctx.fill();
+    const deepH = Math.max(6, th * 0.3 - 3);
+    const deep = ctx.createLinearGradient(0, bottom - deepH, 0, bottom);
+    deep.addColorStop(0, 'rgba(5,3,20,0)');
+    deep.addColorStop(1, 'rgba(5,3,20,0.30)');
+    ctx.fillStyle = deep;
+    roundRect(ctx, x + 3, bottom - deepH - 3, tw - 6, deepH, Math.min(18, tw * 0.2, deepH * 0.45));
+    ctx.fill();
+  }
+
+  // white borders on the left and right sides only
+  if (!reduce) { ctx.shadowBlur = 14; ctx.shadowColor = C.hexffffff; }
+  ctx.strokeStyle = C.hexffffff;
+  ctx.lineWidth = 3;
+  ctx.lineCap = 'round';
+  const sideR = Math.min(22, tw * 0.24, Math.max(2, th * 0.45));
+  ctx.beginPath();
+  ctx.moveTo(x + 1.5, top + sideR);
+  ctx.lineTo(x + 1.5, bottom - sideR);
+  ctx.moveTo(x + tw - 1.5, top + sideR);
+  ctx.lineTo(x + tw - 1.5, bottom - sideR);
+  ctx.stroke();
+  ctx.shadowBlur = 0;
+  if (th > 30) {
+    ctx.strokeStyle = hexA(C.hexffffff, 0.34);
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(x + 6, top + sideR);
+    ctx.lineTo(x + 6, bottom - sideR);
+    ctx.moveTo(x + tw - 6, top + sideR);
+    ctx.lineTo(x + tw - 6, bottom - sideR);
+    ctx.stroke();
+  }
+
+  // long hold tile: glowing centre rail, down chevrons and a small HOLD tag
+  if (tile.hold && th > metrics.tapH + 12) {
+    const coreTop = top + 34;
+    const coreBot = bottom - Math.min(metrics.tapH * 0.62, th * 0.3);
+    if (coreBot > coreTop + 8) {
+      const cg = ctx.createLinearGradient(0, coreTop, 0, coreBot);
+      cg.addColorStop(0, 'rgba(255,255,255,0.06)');
+      cg.addColorStop(0.55, 'rgba(255,255,255,0.28)');
+      cg.addColorStop(1, 'rgba(255,255,255,0.55)');
+      ctx.fillStyle = cg;
+      roundRect(ctx, cx - tw * 0.09, coreTop, tw * 0.18, coreBot - coreTop, tw * 0.09);
+      ctx.fill();
+      const marks = Math.max(1, Math.floor((coreBot - coreTop) / 28));
+      ctx.strokeStyle = 'rgba(255,255,255,0.82)';
+      ctx.lineWidth = 2;
+      ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
+      for (let i = 0; i < marks; i++) {
+        const my = coreTop + (i + 0.5) * (coreBot - coreTop) / marks;
+        ctx.beginPath();
+        ctx.moveTo(cx - 6, my - 4);
+        ctx.lineTo(cx, my + 3);
+        ctx.lineTo(cx + 6, my - 4);
+        ctx.stroke();
+      }
+    }
+  }
+  if (tile.hold && !holding && th >= 62) {
+    ctx.fillStyle = 'rgba(255,255,255,0.92)';
+    ctx.font = '800 9px "Outfit", system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    if (!reduce) { ctx.shadowBlur = 8; ctx.shadowColor = C.hexffffff; }
+    ctx.fillText('HOLD', cx, top + 34);
+    ctx.shadowBlur = 0;
+  }
+
+  // small white dot near the top
+  if (th > 22) {
+    ctx.fillStyle = C.hexffffff;
+    if (!reduce) { ctx.shadowBlur = 10; ctx.shadowColor = C.hexffffff; }
+    ctx.beginPath();
+    ctx.arc(cx, top + Math.min(20, Math.max(9, th * 0.12)), 3.4, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // held tile: bright lock bar at the hit line
+  if (holding) {
+    ctx.shadowBlur = reduce ? 0 : 22 + pulse * 10;
+    ctx.shadowColor = color;
+    ctx.fillStyle = C.hexffffff;
+    roundRect(ctx, x + 6, bottom - 9, tw - 12, 5, 2.5);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+  }
+  ctx.restore();
+  ctx.restore();
+}
+
+function drawNeonHitLine(g, s, reduce, info) {
+  const flash = Math.max(0, Math.min(1, s.hitFlash || 0));
+  const pulse = info ? info.pulse : 0;
+  const lg = ctx.createLinearGradient(0, 0, W, 0);
+  lg.addColorStop(0, C.hexff2dce);
+  lg.addColorStop(0.36, C.hexc084fc);
+  lg.addColorStop(0.7, C.hex38bdf8);
+  lg.addColorStop(1, C.hex22d3ee);
+  ctx.save();
+  if (!reduce) { ctx.shadowBlur = 16 + flash * 18 + pulse * 4; ctx.shadowColor = C.hexffffff; }
+  ctx.strokeStyle = lg;
+  ctx.lineWidth = 3 + flash * 2.5;
+  ctx.beginPath();
+  ctx.moveTo(0, g.hitLineY);
+  ctx.lineTo(W, g.hitLineY);
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+  ctx.lineWidth = 1.2 + flash;
+  ctx.beginPath();
+  ctx.moveTo(0, g.hitLineY);
+  ctx.lineTo(W, g.hitLineY);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawNeonPads(g, s, reduce, info) {
+  const rad = Math.min(23, g.laneW * 0.20);
+  for (let lane = 0; lane < laneCount; lane++) {
+    const { x, y } = padCenter(g, lane);
+    const flash = (s.laneFlash && s.laneFlash[lane]) || 0;
+    const col = NEON_EDGE[lane];
+    const sc = 1 + flash * 0.12 + (reduce ? 0 : (info ? info.pulse : 0) * 0.04);
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(sc, sc);
+    if (!reduce && flash > 0.02) { ctx.shadowBlur = 28 * flash; ctx.shadowColor = col; }
+    // outer ring + glass body
+    ctx.fillStyle = 'rgba(10,5,36,0.82)';
+    ctx.beginPath(); ctx.arc(0, 0, rad, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = hexA(col, 0.55 + 0.45 * flash);
+    ctx.lineWidth = 2.2;
+    ctx.beginPath(); ctx.arc(0, 0, rad, 0, Math.PI * 2); ctx.stroke();
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = hexA(C.hexffffff, 0.28 + 0.4 * flash);
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.arc(0, 0, rad - 4, 0, Math.PI * 2); ctx.stroke();
+    // subtle inner gradient on press
+    if (flash > 0.02) {
+      const ig = ctx.createRadialGradient(0, 0, 1, 0, 0, rad);
+      ig.addColorStop(0, hexA(col, 0.55 * flash));
+      ig.addColorStop(1, hexA(col, 0));
+      ctx.fillStyle = ig;
+      ctx.beginPath(); ctx.arc(0, 0, rad - 1, 0, Math.PI * 2); ctx.fill();
+    }
+    // music-note icon
+    ctx.fillStyle = flash > 0.2 ? C.hexffffff : hexA(col, 0.92);
+    if (!reduce) { ctx.shadowBlur = 8; ctx.shadowColor = col; }
+    ctx.font = '800 ' + Math.round(rad * 1.18) + 'px "Outfit", system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('\u266A', 0, 1);
+    ctx.restore();
+  }
+}
+
+function drawNeonRipples(g, s, e, reduce) {
+  if (reduce) return;
+  const t = s.songTime;
+  for (const p of s.judgePops) {
+    if (p.rating === 'miss') continue;
+    const age = t - p.time;
+    if (age < 0 || age > 0.42) continue;
+    const k = age / 0.42;
+    const c = padCenter(g, p.lane);
+    const col = p.rating === 'perfect' ? C.hexfde047 : NEON_EDGE[p.lane];
+    ctx.save();
+    ctx.globalAlpha = (1 - k) * 0.9;
+    ctx.strokeStyle = col;
+    ctx.lineWidth = 4.5 * (1 - k) + 1;
+    if (qualityLevel !== 'performance') { ctx.shadowBlur = 14; ctx.shadowColor = col; }
+    ctx.beginPath();
+    ctx.ellipse(c.x, c.y, 16 + k * 58, 8 + k * 24, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
+function drawNeonHUD(g, s, reduce, info) {
+  const pad = g.safeTop + Math.max(10, H * 0.014);
+  const leftW = Math.max(92, W / 2 - 84);
+  ctx.save();
+
+  // ---- top-left: song title, artist, 3 hearts ----
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'alphabetic';
+  ctx.fillStyle = C.hexffffff;
+  ctx.font = '800 17px "Outfit", system-ui, sans-serif';
+  if (!reduce) { ctx.shadowBlur = 8; ctx.shadowColor = 'rgba(255,45,206,0.55)'; }
+  ctx.fillText(fitText(s.song ? s.song.title : '', leftW), 14, pad + 19);
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = 'rgba(255,255,255,0.80)';
+  ctx.font = 'italic 600 11px "Inter", system-ui, sans-serif';
+  ctx.fillText(fitText((s.song && s.song.artist) || 'ISHEMA Ensemble', leftW), 14, pad + 37);
+
+  const hSize = 11.5, hGap = 22;
+  const heartY = pad + 58;
+  const maxLives = s.livesMax || 3;
+  for (let i = 0; i < maxLives; i++) {
+    const hx = 20 + i * hGap;
+    const alive = i < (s.lives || 0);
+    if (alive) {
+      ctx.save();
+      if (!reduce) { ctx.shadowBlur = 10; ctx.shadowColor = C.hexff2dce; }
+      ctx.fillStyle = C.hexff2dce;
+      ctx.beginPath();
+      ctx.moveTo(hx, heartY + 4);
+      ctx.bezierCurveTo(hx - 11, heartY - 4, hx - 5, heartY - 11, hx, heartY - 5);
+      ctx.bezierCurveTo(hx + 5, heartY - 11, hx + 11, heartY - 4, hx, heartY + 4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    } else {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255,143,214,0.75)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(hx, heartY + 4);
+      ctx.bezierCurveTo(hx - 11, heartY - 4, hx - 5, heartY - 11, hx, heartY - 5);
+      ctx.bezierCurveTo(hx + 5, heartY - 11, hx + 11, heartY - 4, hx, heartY + 4);
+      ctx.closePath();
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  // ---- top-centre: score pill + multiplier pill ----
+  const target = Math.round((s.score || 0) + (s.sustainScore || 0));
+  if (target < scoreShown) scoreShown = target;
+  scoreShown += (target - scoreShown) * Math.min(1, lastDt * (1000 / UI.score.countMs));
+  if (Math.abs(target - scoreShown) < 0.5) scoreShown = target;
+  const scoreText = String(Math.round(scoreShown)).padStart(6, '0');
+  const pillW = 140, pillH = 46, pillX = W / 2 - pillW / 2, pillY = pad;
+  ctx.save();
+  const pg = ctx.createLinearGradient(0, pillY, 0, pillY + pillH);
+  pg.addColorStop(0, 'rgba(36,14,84,0.92)');
+  pg.addColorStop(1, 'rgba(16,7,46,0.92)');
+  ctx.fillStyle = pg;
+  if (!reduce) { ctx.shadowBlur = 18; ctx.shadowColor = 'rgba(255,45,206,0.65)'; }
+  roundRect(ctx, pillX, pillY, pillW, pillH, pillH / 2);
+  ctx.fill();
+  ctx.shadowBlur = 0;
+  ctx.strokeStyle = C.hexff5fa8;
+  ctx.lineWidth = 2.2;
+  roundRect(ctx, pillX, pillY, pillW, pillH, pillH / 2);
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+  ctx.lineWidth = 0.8;
+  roundRect(ctx, pillX + 4, pillY + 4, pillW - 8, pillH - 8, (pillH - 8) / 2);
+  ctx.stroke();
+  ctx.fillStyle = C.hexffffff;
+  ctx.font = '900 29px "Outfit", system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  if (!reduce) { ctx.shadowBlur = 10; ctx.shadowColor = 'rgba(255,255,255,0.5)'; }
+  ctx.fillText(scoreText, W / 2, pillY + pillH / 2 + 1.5);
+  ctx.restore();
+
+  const mW = 62, mH = 24, mX = W / 2 - mW / 2, mY = pillY + pillH + 4;
+  ctx.save();
+  ctx.fillStyle = 'rgba(24,10,60,0.9)';
+  ctx.strokeStyle = C.hexff5fa8;
+  ctx.lineWidth = 1.8;
+  roundRect(ctx, mX, mY, mW, mH, mH / 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = s.starActive ? C.hexfde047 : C.hexffffff;
+  ctx.font = '800 15px "Outfit", system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('x' + (s.multiplier || 1), W / 2, mY + mH / 2 + 0.5);
+  if (s.autoplay) {
+    ctx.fillStyle = C.hex22d3ee;
+    ctx.font = '800 8px "Outfit", system-ui, sans-serif';
+    ctx.fillText('AUTOPLAY', W / 2, mY + mH + 10);
+  }
+  ctx.restore();
+
+  // ---- top-right: combo ----
+  const cxIcon = W - 86, cyIcon = pad + 24;
+  const combo = s.combo || 0;
+  const bump = 1 + 0.16 * Math.max(0, Math.min(1, s.comboFlash || 0));
+  ctx.save();
+  ctx.strokeStyle = C.hexff5fa8;
+  ctx.lineWidth = 2.2;
+  ctx.fillStyle = 'rgba(30,10,62,0.78)';
+  if (!reduce) { ctx.shadowBlur = 12; ctx.shadowColor = C.hexff2dce; }
+  ctx.beginPath(); ctx.arc(cxIcon, cyIcon, 19, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = C.hexffffff;
+  ctx.font = '800 20px "Outfit", system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('\u266A', cxIcon, cyIcon + 1);
+  ctx.textAlign = 'right';
+  ctx.textBaseline = 'alphabetic';
+  ctx.fillStyle = C.hexffffff;
+  ctx.font = '800 10px "Outfit", system-ui, sans-serif';
+  ctx.fillText('COMBO', W - 10, pad + 14);
+  ctx.save();
+  ctx.translate(W - 10, pad + 44);
+  ctx.scale(bump, bump);
+  ctx.textAlign = 'right';
+  ctx.fillStyle = C.hexffffff;
+  ctx.font = '900 27px "Outfit", system-ui, sans-serif';
+  if (!reduce) { ctx.shadowBlur = 12; ctx.shadowColor = 'rgba(255,95,168,0.8)'; }
+  ctx.fillText(String(combo), 0, 0);
+  ctx.restore();
+  ctx.restore();
+
+  // ---- right side: vertical progress bar with star ----
+  const bx = W - 22, bw = 10;
+  const bTop = Math.max(g.safeTop + H * 0.30, pad + 140);
+  const bBottom = Math.min(g.hitLineY - 96, H * 0.68);
+  const bh = Math.max(60, bBottom - bTop);
+  const prog = Math.max(0, Math.min(1, s.progress || 0));
+  ctx.save();
+  ctx.fillStyle = 'rgba(255,255,255,0.13)';
+  ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+  ctx.lineWidth = 1.2;
+  roundRect(ctx, bx, bTop, bw, bh, bw / 2);
+  ctx.fill();
+  ctx.stroke();
+  if (prog > 0.005) {
+    const fh = Math.max(bw, bh * prog);
+    const fg = ctx.createLinearGradient(0, bTop + bh - fh, 0, bTop + bh);
+    fg.addColorStop(0, C.hex6be8c8);
+    fg.addColorStop(1, C.hex16b85a);
+    ctx.fillStyle = fg;
+    if (!reduce) { ctx.shadowBlur = 14; ctx.shadowColor = C.hex2ecc55; }
+    roundRect(ctx, bx, bTop + bh - fh, bw, fh, bw / 2);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+  }
+  // star on top of the progress bar
+  const starY = bTop - 19;
+  const ready = prog >= 0.995;
+  const sp = 1 + (reduce || !ready ? 0 : (info ? info.pulse * 0.16 : 0));
+  ctx.save();
+  ctx.translate(bx + bw / 2, starY);
+  ctx.scale(sp, sp);
+  starPath(ctx, 0, 0, 15, 6.8);
+  ctx.fillStyle = C.hexfde047;
+  if (!reduce) { ctx.shadowBlur = 16; ctx.shadowColor = C.hexffcd50; }
+  ctx.fill();
+  ctx.shadowBlur = 0;
+  ctx.strokeStyle = C.hexffcd50;
+  ctx.lineWidth = 1.4;
+  ctx.stroke();
+  ctx.restore();
+  ctx.restore();
+
+  // ---- bottom-right: STAR indicator (dark pill keeps it readable over waves) ----
+  const sx = W - 46, sy = H - g.safeBottom - 42;
+  const power = Math.max(0, Math.min(100, s.starPower || 0));
+  const active = !!s.starActive;
+  ctx.save();
+  ctx.fillStyle = 'rgba(10,5,32,0.66)';
+  ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+  ctx.lineWidth = 1;
+  roundRect(ctx, sx - 26, sy - 36, 52, 70, 15);
+  ctx.fill();
+  ctx.stroke();
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = C.hexffffff;
+  ctx.font = '800 11px "Outfit", system-ui, sans-serif';
+  ctx.fillText('STAR', sx, sy - 24);
+  ctx.save();
+  ctx.translate(sx, sy);
+  const pulse = (active || power >= 100) && !reduce ? 1 + (info ? info.pulse * 0.1 : 0) : 1;
+  ctx.scale(pulse, pulse);
+  starPath(ctx, 0, 0, 15, 7);
+  if (active) {
+    ctx.fillStyle = C.hex22d3ee;
+    if (!reduce) { ctx.shadowBlur = 20; ctx.shadowColor = C.hex22d3ee; }
+    ctx.fill();
+  } else if (power >= 100) {
+    ctx.fillStyle = C.hexfde047;
+    if (!reduce) { ctx.shadowBlur = 22; ctx.shadowColor = C.hexffcd50; }
+    ctx.fill();
+  } else {
+    ctx.fillStyle = hexA(C.hexffffff, 0.08 + 0.22 * (power / 100));
+    ctx.fill();
+  }
+  ctx.shadowBlur = 0;
+  ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.restore();
+  ctx.fillStyle = active ? C.hex22d3ee : (power >= 100 ? C.hexfde047 : 'rgba(255,255,255,0.7)');
+  ctx.font = '800 8.5px "Outfit", system-ui, sans-serif';
+  ctx.fillText(active ? 'x2 ACTIVE' : (power >= 100 ? 'READY' : Math.round(power) + '%'), sx, sy + 23);
+  ctx.restore();
+
+  // debug / no-fail tags
+  if (s.settings && s.settings.noFail) {
+    ctx.save();
+    ctx.fillStyle = 'rgba(255,255,255,0.6)';
+    ctx.font = '600 9px "Inter", system-ui, sans-serif';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillText('NO FAIL', 14, H - g.safeBottom - 12);
+    ctx.restore();
+  }
+  if (s.settings && s.settings.showFPS) {
+    ctx.save();
+    ctx.fillStyle = 'rgba(255,255,255,0.6)';
+    ctx.font = '600 9px monospace';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillText((s.fps || 0) + ' FPS', 14, H - g.safeBottom - 26);
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
+function drawNeonCountdown(g, s, reduce, info) {
+  const n = Math.ceil(-s.songTime);
+  if (n <= 0) return;
+  const cx = W / 2, cy = H * 0.42;
+  const pulse = reduce ? 1 : 1 + (info ? info.pulse * 0.05 : 0);
+  const radius = Math.min(W, H) * 0.15 * pulse;
+  const fraction = 1 - ((-s.songTime % 1) + 1) % 1;
+  ctx.save();
+  ctx.lineWidth = Math.max(4, H * 0.006);
+  ctx.strokeStyle = 'rgba(255,255,255,0.16)';
+  ctx.beginPath(); ctx.arc(cx, cy, radius, 0, Math.PI * 2); ctx.stroke();
+  const lg = ctx.createLinearGradient(cx - radius, cy - radius, cx + radius, cy + radius);
+  lg.addColorStop(0, C.hexff2dce);
+  lg.addColorStop(0.5, C.hexa855f7);
+  lg.addColorStop(1, C.hex22d3ee);
+  ctx.strokeStyle = lg;
+  ctx.lineCap = 'round';
+  if (!reduce) { ctx.shadowBlur = 18; ctx.shadowColor = C.hexff2dce; }
+  ctx.beginPath(); ctx.arc(cx, cy, radius, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * fraction); ctx.stroke();
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = C.hexffffff;
+  if (!reduce) { ctx.shadowBlur = 26; ctx.shadowColor = C.hexff5fa8; }
+  ctx.font = '900 ' + Math.round(Math.max(72, H * 0.2)) + 'px "Outfit", system-ui, sans-serif';
+  ctx.fillText(String(n), cx, cy);
+  ctx.shadowBlur = 0;
+  ctx.font = '700 13px "Outfit", system-ui, sans-serif';
+  ctx.fillStyle = 'rgba(255,255,255,0.85)';
+  ctx.fillText(i18n.t('getReady'), cx, cy + radius + 26);
+  ctx.restore();
+}
+
+export function draw(gameState, dt = 0.016) {
+  const s = gameState;
+  if (s && s.laneCount) laneCount = 4;
+  const g = geom();
+  const reduce = !!(s && s.settings && s.settings.reduceEffects);
+  fxReduce = reduce;
+  // Pause freezes music, tile and effects: no particle motion while paused.
+  const animDt = neonAnim(s, dt);
+  particles.update(animDt);
+  lastDt = dt;
+  const playing = !!(s && (s.phase === 'playing' || s.phase === 'countdown' || s.phase === 'paused' || s.phase === 'results'));
+  const info = neonBeatInfo(playing ? s : null);
+
+  // Video follows the active song only; idle screens show the normal backdrop.
+  if (playing) ensureNeonVideo(s.song); else stopNeonVideo();
+  syncNeonVideo(s);
+  if (!playing || s.phase === 'results') activeTileRect = null;
+
+  drawLetterbox();
+  ctx.save();
+  applyStageTransform();
+  ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.clip();
+
+  // Clean playing board: no top HUD, pads, pause/STAR buttons, equalizer or
+  // waves. Only the backdrop, marquee lights and notes, lanes, tile, hit line
+  // and feedback remain, so the moving path fills the whole stage.
+  drawNeonBackdrop(g, s, reduce);
+  if (playing) drawNeonEqualizer(g, s, reduce);
+  drawNeonFloatNotes(g, s, reduce);
+  drawNeonLanes(g, playing ? s : null, reduce, info);
+
+  if (playing && s.phase !== 'results') {
+    // No visible hit line and no hit burst: the tap timing stays invisible.
+    // No tile covers the 3-2-1 countdown.
+    if (s.phase !== 'countdown') drawNeonTile(g, s, reduce, info);
+    particles.draw(ctx);
+    if (s.phase === 'countdown') drawNeonCountdown(g, s, reduce, info);
+    if (s.phase === 'paused') drawPausedOverlay(g, s);
+  } else {
+    particles.draw(ctx);
+  }
+  ctx.restore();
+}
+
+// Physical-coordinate backdrop behind the centred portrait stage. Deep navy
+// and purple, with soft neon glows so the board reads as a portrait arcade.
 function drawLetterbox() {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   const winW = canvas.width / dpr;
   const winH = canvas.height / dpr;
-  ctx.fillStyle = C.hex05030c;
+  const bg = ctx.createLinearGradient(0, 0, 0, winH);
+  bg.addColorStop(0, C.hex150b2e);
+  bg.addColorStop(0.55, C.hex0b0620);
+  bg.addColorStop(1, C.hex05030c);
+  ctx.fillStyle = bg;
   ctx.fillRect(0, 0, winW, winH);
-  if (photoImg && photoImg.width) {
-    const scale = Math.max(winW / photoImg.width, winH / photoImg.height);
-    const w = photoImg.width * scale, h = photoImg.height * scale;
-    ctx.save();
-    try { ctx.filter = 'blur(20px) brightness(0.4)'; } catch (err) { /* no filter */ }
-    ctx.globalAlpha = 0.85;
-    ctx.drawImage(photoImg, (winW - w) / 2, (winH - h) / 2, w, h);
-    ctx.restore();
+  const glows = [
+    [winW * 0.12, winH * 0.2, Math.max(winW, winH) * 0.5, 'rgba(255,45,206,0.16)'],
+    [winW * 0.9, winH * 0.78, Math.max(winW, winH) * 0.55, 'rgba(22,139,255,0.16)']
+  ];
+  for (const [x, y, r, col] of glows) {
+    const rg = ctx.createRadialGradient(x, y, 0, x, y, r);
+    rg.addColorStop(0, col);
+    rg.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = rg;
+    ctx.fillRect(0, 0, winW, winH);
   }
-  ctx.fillStyle = 'rgba(16,4,38,0.55)';
-  ctx.fillRect(0, 0, winW, winH);
+  // thin neon frame around the portrait stage on desktop
+  if (stageCss && stageCss.w < winW - 2) {
+    const lg = ctx.createLinearGradient(stageCss.x, 0, stageCss.x + stageCss.w, 0);
+    lg.addColorStop(0, 'rgba(255,45,206,0.65)');
+    lg.addColorStop(0.5, 'rgba(168,85,247,0.65)');
+    lg.addColorStop(1, 'rgba(34,211,238,0.65)');
+    ctx.strokeStyle = lg;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(stageCss.x - 1, stageCss.y - 1, stageCss.w + 2, stageCss.h + 2);
+  }
 }
 
 // Section B background: dimmed person photo, purple wash, vignette, perspective
@@ -1067,8 +2205,30 @@ function drawJudgePops(g, s) {
   return;
 }
 
+// Shorten text with an ellipsis so it never reaches the centred score.
+function fitText(text, maxWidth) {
+  const str = String(text || '');
+  if (ctx.measureText(str).width <= maxWidth) return str;
+  let out = str;
+  while (out.length > 1 && ctx.measureText(out + '\u2026').width > maxWidth) out = out.slice(0, -1);
+  return out.trimEnd() + '\u2026';
+}
+
 function drawHUD(g, s, e) {
   const HUD = UI.hud;
+
+  // Score text + its measured width first, so the top-left block can be kept clear of it.
+  const target = Math.round((s.score || 0) + (s.sustainScore || 0));
+  if (target < scoreShown) scoreShown = target;
+  scoreShown += (target - scoreShown) * Math.min(1, lastDt * (1000 / UI.score.countMs));
+  if (Math.abs(target - scoreShown) < 0.5) scoreShown = target;
+  const scoreText = String(Math.round(scoreShown)).padStart(UI.score.digits, '0');
+  const scoreFont = `800 ${UI.score.size}px "Outfit", system-ui, sans-serif`;
+  ctx.save();
+  ctx.font = scoreFont;
+  const scoreW = ctx.measureText(scoreText).width;
+  ctx.restore();
+  const leftMaxW = Math.max(40, W / 2 - scoreW / 2 - HUD.x - 10);
 
   // ---- top-left: title, artist • difficulty, autoplay, hearts ----
   ctx.save();
@@ -1079,14 +2239,14 @@ function drawHUD(g, s, e) {
   ctx.font = `800 ${HUD.titleSize}px "Outfit", system-ui, sans-serif`;
   ctx.shadowBlur = 8;
   ctx.shadowColor = 'rgba(0,0,0,0.6)';
-  ctx.fillText(s.song ? s.song.title : '', HUD.x, HUD.titleY);
+  ctx.fillText(fitText(s.song ? s.song.title : '', leftMaxW), HUD.x, HUD.titleY);
   ctx.shadowBlur = 0;
 
   ctx.fillStyle = UI.colors.textMuted;
   ctx.font = `500 ${HUD.artistSize}px "Inter", system-ui, sans-serif`;
   const artist = (s.song ? s.song.artist : 'ISHEMA Ensemble') || 'ISHEMA Ensemble';
   const diffLabel = s.diffSettings ? s.diffSettings.label : '';
-  ctx.fillText(artist + '  •  ' + diffLabel, HUD.x, HUD.artistY);
+  ctx.fillText(fitText(artist + '  •  ' + diffLabel, leftMaxW), HUD.x, HUD.artistY);
 
   if (s.autoplay) {
     ctx.fillStyle = UI.colors.cyanBright;
@@ -1104,19 +2264,14 @@ function drawHUD(g, s, e) {
   ctx.restore();
 
   // ---- top centre: score + multiplier ----
-  const target = Math.round((s.score || 0) + (s.sustainScore || 0));
-  if (target < scoreShown) scoreShown = target;
-  scoreShown += (target - scoreShown) * Math.min(1, lastDt * (1000 / UI.score.countMs));
-  if (Math.abs(target - scoreShown) < 0.5) scoreShown = target;
-
   ctx.save();
   ctx.textAlign = 'center';
   ctx.textBaseline = 'alphabetic';
   ctx.fillStyle = UI.colors.text;
-  ctx.font = `800 ${UI.score.size}px "Outfit", system-ui, sans-serif`;
+  ctx.font = scoreFont;
   ctx.shadowBlur = 8;
   ctx.shadowColor = UI.colors.scoreGlow;
-  ctx.fillText(String(Math.round(scoreShown)).padStart(UI.score.digits, '0'), W / 2, UI.score.y);
+  ctx.fillText(scoreText, W / 2, UI.score.y);
   ctx.shadowBlur = 0;
   ctx.fillStyle = s.starActive ? UI.colors.star : UI.colors.text;
   ctx.font = `800 ${UI.score.multiplierSize}px "Outfit", system-ui, sans-serif`;
@@ -1394,33 +2549,32 @@ export function drawEditor(view) {
 }
 
 export function drawIdle(dt = 0.016) {
-  const e = theme;
+  stopNeonVideo();
+  activeTileRect = null;
   const g = geom();
+  const reduce = typeof document !== 'undefined' && document.body && document.body.classList.contains('reduce-fx');
+  const info = neonBeatInfo(null);
+  particles.update(dt);
   drawLetterbox();
   ctx.save();
   applyStageTransform();
   ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.clip();
-  drawStageBackground(g, null, e, false, dt);
-  drawBeams(dt, e);
-  drawHighway(g, e, null);
-  particles.update(dt);
+  drawNeonBackdrop(g, null, reduce);
+  drawNeonEqualizer(g, { songTime: 0, engine: { beatDuration: 0.5 } }, true);
+  drawNeonTopWaves(g, null, true);
+  drawNeonFloatNotes(g, null, reduce);
+  drawNeonLanes(g, null, reduce, info);
+  drawNeonPads(g, { laneFlash: [] }, reduce, info);
+  drawNeonBottomWaves(g, null, true);
   particles.draw(ctx);
   ctx.restore();
 }
 
-/* ---------- tile feedback (called from the hit/miss callbacks) ----------
-   Kept as no-ops on purpose: the board stays clean (no spark/particle
-   circles flying around) and only the song audio is heard while playing. */
+/* ---------- tile feedback (called from the hit/miss callbacks) ---------- */
 let fxReduce = false;
-export function laneHitFx(lane, rating) {
-  if (!ctx || fxReduce) return;
-  const g = geom();
-  const l = leftHanded ? laneCount - 1 - lane : lane;
-  const x = g.centerX + (-1 + (2 * l + 1) / laneCount) * g.halfAtHit;
-  const th = THEMES[theme] || THEMES.neon;
-  particles.emit(x, g.hitLineY, rating === 'perfect' ? 18 : 11, rating === 'perfect' ? C.hexfde047 : th.tileA, 230, 0.5);
-}
-
+// Gameplay look: no hit burst and no miss burst on the board. Kept as no-ops
+// so callers do not need to change.
+export function laneHitFx() {}
 export function laneMissFx() {}
 
 export function getSize() { return { W, H }; }

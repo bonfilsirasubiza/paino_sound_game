@@ -11,8 +11,23 @@ export function createEmptyChart(meta = {}) {
     bpm: meta.bpm || 120,
     offset: meta.offset || 0,
     audio: meta.audio || '',
+    beats: cleanBeats(meta.beats),
     notes: []
   };
+}
+
+// Beat times are sorted, unique, non-negative seconds.
+export function cleanBeats(beats) {
+  if (!Array.isArray(beats)) return [];
+  const out = [];
+  for (const b of beats) {
+    const n = Number(b);
+    if (Number.isFinite(n) && n >= 0) out.push(n);
+  }
+  out.sort((a, b) => a - b);
+  const uniq = [];
+  for (const n of out) if (!uniq.length || n - uniq[uniq.length - 1] > 1e-4) uniq.push(+n.toFixed(4));
+  return uniq;
 }
 
 export function normalizeChart(chart) {
@@ -24,6 +39,7 @@ export function normalizeChart(chart) {
     bpm: Number(chart.bpm) || 120,
     offset: Number(chart.offset) || 0,
     audio: chart.audio || '',
+    beats: cleanBeats(chart.beats),
     notes: Array.isArray(chart.notes) ? chart.notes : []
   };
   c.notes = c.notes
@@ -69,7 +85,7 @@ function freqToLane(freq) {
 /* Build master notes (with priorities) for a demo song from its composed events.
    Uses the melodic line plus the main drum hits so charts stay musical. */
 export function buildDemoMaster(index) {
-  const { events, bpm } = composeDemo(index);
+  const { events, bpm, duration } = composeDemo(index);
   const notes = [];
   for (const ev of events) {
     if (ev.kind === 'tone') {
@@ -94,7 +110,11 @@ export function buildDemoMaster(index) {
     out.push(n);
     key = k;
   }
-  return { notes: out, bpm };
+  // Every demo beat is a real charted beat time (computed from its BPM).
+  const beat = 60 / bpm;
+  const beats = [];
+  for (let t = 0; t < (duration || 60); t += beat) beats.push(+t.toFixed(4));
+  return { notes: out, bpm, beats };
 }
 
 export function buildDemoCharts(index) {
@@ -104,6 +124,7 @@ export function buildDemoCharts(index) {
     charts[d] = {
       bpm: master.bpm,
       offset: 0,
+      beats: master.beats.slice(),
       notes: deriveDifficulty(master.notes, d)
     };
   }
@@ -221,6 +242,7 @@ export function chartToJSON(chart) {
     bpm: chart.bpm,
     offset: chart.offset,
     audio: chart.audio,
+    beats: cleanBeats(chart.beats),
     notes: chart.notes.map((n) => ({ time: +n.time.toFixed(4), lane: n.lane, length: +(n.length || 0).toFixed(4) }))
   }, null, 2);
 }

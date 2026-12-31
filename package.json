@@ -1,0 +1,12 @@
+{
+  "name": "ishema-piano-beatz",
+  "version": "2.6.0",
+  "private": true,
+  "type": "module",
+  "description": "ISHEMA Piano Beatz - static HTML/CSS/ES-module rhythm game. No bundler and no runtime dependencies.",
+  "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "lint": "node tools/check_tokens.mjs && node tools/check_contrast.mjs && node tools/check_i18n.mjs && node tools/check_precache.mjs",
+    "build": "node tools/check_precache.mjs && node --check js/main.js && node --check js/game.js && node --check js/neon-engine.js && node --check js/render.js"
+  }
+}

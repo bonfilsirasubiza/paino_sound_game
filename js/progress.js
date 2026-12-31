@@ -7,6 +7,7 @@
 // ---------------------------------------------------------------------------
 
 import * as storage from './storage.js';
+import * as i18n from './i18n.js';
 import { CONFIG } from './config.js';
 
 const KEY = 'ishema_progress_v1';
@@ -45,10 +46,11 @@ const DEFAULT = {
   xp: 0,                     // experience for the level/rank ring
   mood: null,                // last chosen player mood (optional check-in)
   moodDay: null,             // day stamp of that choice (prompt at most 1x/day)
+  ratings: {},               // per-song personal rating (1-5)
   lastSongId: null           // most recently played song (Home "Continue")
 };
 
-const RANKS = ['Umuhanga', 'Intore', 'Icyamamare', 'Inkundwa', 'Umukuru'];
+const RANKS = ['Beginner', 'Performer', 'Star', 'Idol', 'Legend'];
 
 let cache = null;
 
@@ -57,6 +59,8 @@ function load() {
   let data = null;
   try { data = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { /* ignore */ }
   cache = Object.assign({}, DEFAULT, data || {});
+  // English-only: rename the old Kinyarwanda default guest name once.
+  if (cache.account && cache.account.guest && cache.account.name === 'Umukinnyi') cache.account.name = i18n.t('defaultPlayerName');
   if (!cache.createdAt) {
     cache.createdAt = Date.now();
     if (!cache.firstLaunch) cache.firstLaunch = dayStamp();
@@ -77,7 +81,7 @@ function dayStamp(d = new Date()) {
 
 function makeAccount() {
   const id = 'guest-' + Math.random().toString(36).slice(2, 8) + Date.now().toString(36).slice(-4);
-  return { id, name: 'Umukinnyi', guest: true, created: Date.now() };
+  return { id, name: i18n.t('defaultPlayerName'), guest: true, created: Date.now() };
 }
 
 function makeReferralCode() {
@@ -158,7 +162,17 @@ export function getAccount() { return load().account; }
 
 export function setAccountName(name) {
   const p = load();
-  p.account = Object.assign({}, p.account, { name: String(name || '').slice(0, 24) || 'Umukinnyi' });
+  p.account = Object.assign({}, p.account, { name: String(name || '').slice(0, 24) || i18n.t('defaultPlayerName') });
+  save();
+  return p.account;
+}
+
+// Player profile picture, stored on the device as a small image data URL.
+// Pass null (or an empty value) to go back to the default avatar.
+export function setAccountAvatar(dataUrl) {
+  const p = load();
+  const ok = typeof dataUrl === 'string' && /^data:image\//.test(dataUrl) && dataUrl.length < 400000;
+  p.account = Object.assign({}, p.account, { avatar: ok ? dataUrl : null });
   save();
   return p.account;
 }
@@ -221,13 +235,13 @@ export async function getLocalLeaderboard(limit = 20) {
     const prev = best.get(key);
     if (!prev || s.score > prev.score) best.set(key, s);
   }
-  const names = { normal: 'Normal', easy: 'Easy', hard: 'Hard', expert: 'Expert' };
+  const names = { normal: 'normal', easy: 'easy', hard: 'hard', expert: 'expert' };
   return Array.from(best.values())
     .sort((a, b) => b.score - a.score)
     .slice(0, limit)
     .map((s, i) => ({
       rank: i + 1,
-      name: (getAccount() && getAccount().name) || 'Umukinnyi',
+      name: (getAccount() && getAccount().name) || i18n.t('defaultPlayerName'),
       songTitle: s.songTitle || s.songId,
       difficulty: names[s.difficulty] || s.difficulty,
       score: s.score,
@@ -255,6 +269,20 @@ export function grantRunReward(results) {
   }
   markDailyPlay();
   return amount;
+}
+
+/* ---------------- personal song rating ---------------- */
+export function getSongRating(songId) {
+  const p = load();
+  return (p.ratings && p.ratings[songId]) || 0;
+}
+
+export function setSongRating(songId, stars) {
+  const p = load();
+  p.ratings = p.ratings || {};
+  p.ratings[songId] = Math.max(0, Math.min(5, Math.round(stars || 0)));
+  save();
+  return p.ratings[songId];
 }
 
 /* ---------------- last played song ---------------- */

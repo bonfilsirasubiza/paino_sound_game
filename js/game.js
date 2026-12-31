@@ -2,8 +2,11 @@ import * as audio from './audio.js';
 import * as input from './input.js';
 import * as storage from './storage.js';
 import { normalizeChart } from './chart.js';
-import { travelTimeFor, tileCycleGap, tileRemovalTime, tileSpawnAhead } from './render.js';
 import { UI } from './ui-config.js';
+import {
+  createNeonEngine, resolveSongTiming, NEON_LANES
+} from './neon-engine.js';
+import { createBeatPlayer, RELEASE_FADE } from './beat-sync.js';
 
 export const DIFF_SETTINGS = {
   easy:   { windowScale: 1.45, drain: 0.45, speedMul: 0.85, rockGain: 1.4, label: 'Easy' },
@@ -12,74 +15,21 @@ export const DIFF_SETTINGS = {
   expert: { windowScale: 0.85, drain: 1.45, speedMul: 1.3,  rockGain: 0.9,  label: 'Expert' }
 };
 
-// Hit windows (seconds, before difficulty scaling). "good" is also the latest
-// moment a note can still be hit; after that it becomes a Miss.
+// Project hit windows (seconds, before difficulty scaling). The difficulty
+// scale from DIFF_SETTINGS is kept, exactly as the game used before.
 const BASE_WINDOWS = {
   perfect: UI.windows.perfect,
   great: UI.windows.great,
-  good: UI.windows.good,
-  miss: UI.windows.good
+  good: UI.windows.good
 };
-
-// ---------------------------------------------------------------------------
-// "Tiles (one by one)" board style.
-// Keeps only chart notes that are far enough apart for a full spawn -> travel
-// -> hit/miss -> remove cycle, so exactly one tile is ever visible. Original
-// note times are preserved; the source chart is never mutated.
-// ---------------------------------------------------------------------------
-export function prepareTilesNotes(notes, difficulty, noteSpeed = 2, gameState = null) {
-  const src = (notes || []).slice().sort((a, b) =>
-    a.time - b.time || (a.priority || 0) - (b.priority || 0) || a.lane - b.lane);
-  const minGap = gameState ? tileCycleGap(gameState) : Math.max(0.5, travelTimeFor(difficulty, noteSpeed) * 0.8);
-  const out = [];
-  let lastTime = -Infinity;
-  for (const n of src) {
-    if (n.time - lastTime < minGap) continue;
-    out.push(Object.assign({}, n));
-    lastTime = n.time;
-  }
-  return out;
-}
-
-function rmsWindow(buf, time, half, sr) {
-  if (!buf || !buf.getChannelData || !sr) return 0;
-  const data = buf.getChannelData(0);
-  const center = Math.floor(time * sr);
-  const span = Math.floor(half * sr);
-  const from = Math.max(0, center - span);
-  const to = Math.min(data.length, center + span);
-  let sum = 0;
-  let count = 0;
-  for (let i = from; i < to; i++) {
-    const v = data[i];
-    sum += v * v;
-    count++;
-  }
-  return count ? Math.sqrt(sum / count) : 0;
-}
-
-function attachTileMotion(buf, notes, offset) {
-  const sr = buf && buf.sampleRate;
-  notes.forEach((n, i) => {
-    const at = Math.max(0, (n.time || 0) + (offset || 0));
-    const before = rmsWindow(buf, at - 0.12, 0.08, sr);
-    const after = rmsWindow(buf, at + 0.12, 0.08, sr);
-    const level = Math.min(1, (before + after) * 1.6 + ((n.priority || 0) / 3) * 0.12);
-    const trend = Math.max(-1, Math.min(1, (after - before) * 4));
-    const dir = (n.lane % 2 === 0 ? 1 : -1) * (trend >= 0 ? 1 : -1);
-    const step = (i % 7) - 3;
-    const swayStep = ((i * 3) % 7) - 3;
-    n.tileMotion = {
-      ease: dir * (0.045 + level * 0.075) + step * 0.006,
-      sway: -dir * (0.035 + level * 0.05) + swayStep * 0.008
-    };
-  });
-}
 
 let state = null;
 let callbacks = null;
 let countdownLast = 4;
-let autoRelease = [];
+
+export function validateTiming(song, chart) {
+  return resolveSongTiming(song, chart);
+}
 
 export function createState() {
   return {
@@ -87,7 +37,6 @@ export function createState() {
     song: null,
     difficulty: 'normal',
     chart: null,
-    keys: [],
     settings: {},
     autoplay: false,
     // runtime
@@ -111,7 +60,7 @@ export function createState() {
     duration: 0,
     progress: 0,
     judgePops: [],
-    laneFlash: [0, 0, 0, 0, 0],
+    laneFlash: [0, 0, 0, 0],
     hitFlash: 0,
     missFlash: 0,
     shake: 0,
@@ -121,27 +70,32 @@ export function createState() {
     newBest: false,
     starUsed: false,
     countdownValue: 3,
-    // lane layout: 'tiles' = 4 lanes (default), 'guitar' = 5 lanes
-    laneCount: 4,
-    // board style: 'classic' = free-fall highway, 'tiles' = one tile at a time
-    boardStyle: 'classic',
-    // game modes (docs/02): 'lives' = Ubuzima (3 hearts), 'classic' = one miss ends the run
+    // Neon board: always 4 equal lanes, one active tile at a time.
+    laneCount: NEON_LANES,
+    boardStyle: 'neon',
     gameMode: 'lives',
     lives: 3,
     livesMax: 3,
     pendingFail: false,
     sourceChart: null,
-    tileIndex: 0,
-    tilePhase: 'WAITING',
-    tilePhaseHold: 0,
+    timing: null,
+    bpm: null,
+    firstBeatOffset: null,
+    engine: null,
     activeTile: null,
-    tileRemoveAt: 0,
-    tileRemoveDur: 0
+    timeOffset: 0,
+    // Beat-by-beat sound: 'beat' plays one segment per tapped tile, 'full'
+    // plays the whole song. Preview always plays the song normally.
+    soundMode: 'beat',
+    beatPlayer: null,
+    lastSegment: null
   };
 }
 
 export function getState() { return state; }
-export function isActive() { return state && (state.phase === 'playing' || state.phase === 'countdown' || state.phase === 'paused'); }
+export function isActive() {
+  return !!state && (state.phase === 'playing' || state.phase === 'countdown' || state.phase === 'paused');
+}
 
 export function initGame(cb) {
   callbacks = cb;
@@ -154,83 +108,107 @@ export function initGame(cb) {
 }
 
 function windowScale() {
-  return DIFF_SETTINGS[state.difficulty].windowScale;
+  return (DIFF_SETTINGS[state.difficulty] || DIFF_SETTINGS.normal).windowScale;
 }
 
 export function startSong(song, difficulty, chart, settings, opts = {}) {
+  const diff = DIFF_SETTINGS[difficulty] ? difficulty : 'normal';
+  const timing = resolveSongTiming(song || {}, chart || null);
+  if (!timing.ok) {
+    // Never guess BPM or offset: stop and tell the caller what is missing.
+    throw new Error(timing.error);
+  }
+  // Stop any segment from a previous run before the new state replaces it.
+  if (state && state.beatPlayer) { try { state.beatPlayer.stop(0.02); } catch (e) {} }
+  input.clearInputState();
   state = createState();
   state.song = song;
-  state.difficulty = difficulty;
+  state.difficulty = diff;
   state.settings = settings || {};
   state.autoplay = !!opts.autoplay;
-  const laneCount = (settings && settings.laneMode === 'guitar') ? 5 : 4;
-  state.laneCount = laneCount;
-  state.boardStyle = (settings && settings.boardStyle === 'tiles') ? 'tiles' : 'classic';
   state.sourceChart = chart;
-  state.chart = normalizeChart({
-    ...chart,
-    notes: (chart.notes || []).map((n) => ({ ...n, hit: false, judged: false, missed: false, holding: false, released: false, holdT: 0 }))
-  });
-  // fold source lanes into laneCount, resolving simultaneous same-lane duplicates
-  const usedByTime = new Map();
-  for (const n of state.chart.notes) {
-    let l = ((n.lane % laneCount) + laneCount) % laneCount;
-    const tk = n.time.toFixed(3);
-    let used = usedByTime.get(tk);
-    if (!used) { used = new Set(); usedByTime.set(tk, used); }
-    if (used.has(l)) {
-      for (let c = 0; c < laneCount; c++) { if (!used.has(c)) { l = c; break; } }
-    }
-    used.add(l);
-    n.lane = l;
-  }
-  // Tiles (one-by-one) board: reduce chords and enforce a single-tile gap.
-  if (state.boardStyle === 'tiles') {
-    const prepared = prepareTilesNotes(state.chart.notes, difficulty, (settings && settings.noteSpeed) || 2, state);
-    state.chart.notes = prepared.map((n) => ({
-      ...n, hit: false, judged: false, missed: false, holding: false, released: false, holdT: 0
-    }));
-    initTileSequence();
-  }
-  state.laneFlash = new Array(laneCount).fill(0);
-  state.keys = state.chart.notes.map((_, i) => i);
-  state.totalNotes = state.chart.notes.length;
+  state.chart = normalizeChart(chart || {});
+  state.chart.bpm = timing.bpm;
+  state.chart.offset = timing.offset;
+  state.timeOffset = timing.offset;
+  state.bpm = timing.bpm;
+  state.firstBeatOffset = timing.offset;
+  state.timing = timing;
+  state.diffSettings = DIFF_SETTINGS[diff];
+  state.laneCount = NEON_LANES;
+  state.boardStyle = 'neon';
+  state.laneFlash = new Array(NEON_LANES).fill(0);
+
   const mode = (settings && settings.gameMode) || 'lives';
   state.gameMode = mode === 'classic' ? 'classic' : 'lives';
   state.livesMax = state.gameMode === 'classic' ? 1 : 3;
   state.lives = state.livesMax;
   state.pendingFail = false;
-  state.timeOffset = (chart.offset || 0)
-    + (state.settings.audioOffset || 0) / 1000
-    + (state.settings.calibrationOffset || 0) / 1000;
-  state.diffSettings = DIFF_SETTINGS[difficulty];
 
-  const buf = opts.buffer;
-  if (state.boardStyle === 'tiles') attachTileMotion(buf, state.chart.notes, state.timeOffset);
+  const buf = opts.buffer || null;
   state._buf = buf;
-  state.duration = (buf ? buf.duration : 0) + (chart.offset || 0);
-  state.fps = 0;
+  state.duration = buf ? buf.duration : 0;
+  state.startedAt = Date.now();
 
-  audio.setMusicVolume(settings.musicVolume != null ? settings.musicVolume : 0.8);
-  audio.setSfxVolume(settings.sfxVolume != null ? settings.sfxVolume : 0.7);
+  const calib = ((state.settings.audioOffset || 0) + (state.settings.calibrationOffset || 0)) / 1000;
+  // Charted beat times are real song positions. When the chart has beats, the
+  // engine targets those (tempo changes included); otherwise it uses the
+  // BPM / first-beat grid.
+  const chartBeats = (state.chart.beats && state.chart.beats.length)
+    ? state.chart.beats.map((t) => Math.max(0, t + calib))
+    : null;
+  state.engine = createNeonEngine({
+    bpm: timing.bpm,
+    offset: timing.offset + calib,
+    beats: chartBeats,
+    windows: BASE_WINDOWS,
+    windowScale: windowScale(),
+    rng: opts.rng || Math.random,
+    maxTargetTime: state.duration > 0 ? state.duration : undefined,
+    exitFraction: opts.exitFraction
+  });
+  state.engine.mount();
 
-  audio.startSong(buf, 0, 3.0);
+  audio.setMusicVolume(settings && settings.musicVolume != null ? settings.musicVolume : 0.8);
+  audio.setSfxVolume(settings && settings.sfxVolume != null ? settings.sfxVolume : 0.7);
+  state.soundMode = (settings && settings.soundMode) === 'full' ? 'full' : 'beat';
+  if (state.soundMode === 'beat') {
+    // One AudioContext clock: the song source runs muted as the clock and the
+    // only audible sound is the tapped tile's segment (played below).
+    audio.startSong(buf, 0, 3.0, { muted: true });
+    state.beatPlayer = createBeatPlayer({
+      play: (seg) => audio.playSegment(buf, seg),
+      stop: (handle, fade) => audio.stopSegment(handle, fade)
+    });
+  } else {
+    audio.startSong(buf, 0, 3.0);
+  }
+  // Restart can be pressed from the pause screen, where the AudioContext was
+  // suspended. Resume it so the new run's clock and music start normally.
+  audio.resumeSong();
+
   state.phase = 'countdown';
   state.songTime = -3.0;
+  state.countdownValue = 3;
   countdownLast = 4;
+  state.engine.tick(state.songTime);
+  state.activeTile = state.engine.active;
   return state;
 }
 
 export function restart() {
   const s = state;
   if (!s) return;
-  const song = s.song, diff = s.difficulty, settings = s.settings, auto = s.autoplay, buf = s._buf;
-  startSong(song, diff, s.sourceChart || s.chart, settings, { autoplay: auto, buffer: buf });
+  startSong(s.song, s.difficulty, s.sourceChart || s.chart, s.settings, {
+    autoplay: s.autoplay, buffer: s._buf
+  });
 }
 
 export function pauseGame() {
-  if (!state || state.phase !== 'playing' && state.phase !== 'countdown') return false;
+  if (!state || (state.phase !== 'playing' && state.phase !== 'countdown')) return false;
   state.phase = 'paused';
+  state.engine.pause();
+  if (state.beatPlayer) state.beatPlayer.stop(0.03);
   audio.pauseSong();
   input.clearInputState();
   return true;
@@ -238,62 +216,31 @@ export function pauseGame() {
 
 export function resumeGame() {
   if (!state || state.phase !== 'paused') return false;
+  state.engine.resume();
   audio.resumeSong();
   state.phase = state.songTime < 0 ? 'countdown' : 'playing';
+  // A hold tile that was held at the pause point continues in sync from the
+  // frozen song position.
+  const holdTile = state.engine.live && state.engine.live[0];
+  if (state.beatPlayer && holdTile && holdTile.hold && holdTile.holding) {
+    state.beatPlayer.resumeHold(holdTile, state.songTime, state.duration);
+  }
   return true;
 }
 
 export function quitGame() {
   audio.stopSource();
-  if (state) state.phase = 'idle';
+  if (state) {
+    if (state.beatPlayer) { try { state.beatPlayer.stop(0.02); } catch (e) {} state.beatPlayer = null; }
+    if (state.engine) state.engine.unmount();
+    state.activeTile = null;
+    state.phase = 'idle';
+  }
 }
 
-export function update(dt) {
+function syncActive() {
   if (!state) return;
-  const s = state;
-  if (s.phase === 'idle' || s.phase === 'paused' || s.phase === 'results') return;
-
-  s.songTime = audio.songTime();
-  s.fps = dt > 0 ? Math.round(1 / dt) : 0;
-
-  if (s.phase === 'countdown') {
-    const c = Math.ceil(-s.songTime + 0.0001);
-    s.countdownValue = c;
-    if (c !== countdownLast && c >= 0) countdownLast = c;
-    if (s.songTime >= 0) s.phase = 'playing';
-    updateFlashes(dt);
-    return;
-  }
-
-  // playing
-  const t = s.songTime;
-  s.progress = Math.min(1, Math.max(0, t / (s.duration || 1)));
-  s.judgePops = s.judgePops.filter((p) => t - p.time < 0.7);
-
-  updateStarPower(dt, t);
-  updateDrain(dt);
-  updateNotes(dt, t);
-  if (s.autoplay) autoplayStep(t);
-  updateFlashes(dt);
-
-  // Ubuzima (lives) / Classic (one miss ends the run)
-  if (s.pendingFail && !s.settings.noFail && !s.autoplay) {
-    failSong();
-    return;
-  }
-  if (s.gameMode === 'meter' && s.rock <= 0 && !s.settings.noFail && !s.autoplay) {
-    failSong();
-    return;
-  }
-  // Hard rule: 10 misses ends the run (applies in every mode, even No Fail;
-  // autoplay never fails).
-  if (!s.autoplay && s.miss >= 10 && s.phase === 'playing') {
-    failSong();
-    return;
-  }
-  if (s.duration && t > s.duration + 1.5) {
-    finishSong();
-  }
+  state.activeTile = state.engine ? state.engine.active : null;
 }
 
 function updateFlashes(dt) {
@@ -308,143 +255,7 @@ function updateFlashes(dt) {
   }
 }
 
-function nT(n) { return n.time + (state.timeOffset || 0); }
-
-function initTileSequence() {
-  const s = state;
-  s.tileIndex = 0;
-  s.tilePhase = 'WAITING';
-  s.tilePhaseHold = 0;
-  s.activeTile = null;
-  s.tileRemoveAt = 0;
-  s.tileRemoveDur = 0;
-}
-
-function setTilePhase(s, phase) {
-  if (s.tilePhase !== phase) {
-    s.tilePhase = phase;
-    s.tilePhaseHold = 1;
-  }
-}
-
-function nextSequentialNote() {
-  const s = state;
-  while (s.tileIndex < s.chart.notes.length) {
-    const n = s.chart.notes[s.tileIndex];
-    if (!n.judged && !n.missed) return n;
-    s.tileIndex++;
-  }
-  return null;
-}
-
-function startTileRemoval(t, nt) {
-  const s = state;
-  const dur = tileRemovalTime(s);
-  setTilePhase(s, 'HIT/MISS PROCESSED');
-  s.tileRemoveDur = dur;
-  s.tileRemoveAt = Math.max(nt, t) + dur;
-}
-
-function updateSequentialTiles(t) {
-  const s = state;
-  if (s.tilePhaseHold > 0) {
-    s.tilePhaseHold--;
-    return;
-  }
-
-  const w = BASE_WINDOWS.miss * windowScale();
-  const ahead = tileSpawnAhead(s);
-
-  if (s.tilePhase === 'HIT/MISS PROCESSED') {
-    setTilePhase(s, 'REMOVE');
-    return;
-  }
-
-  if (s.tilePhase === 'REMOVE') {
-    if (t >= s.tileRemoveAt) {
-      s.activeTile = null;
-      s.tileIndex++;
-      setTilePhase(s, 'NEXT_TILE');
-    }
-    return;
-  }
-  if (s.tilePhase === 'NEXT_TILE') {
-    setTilePhase(s, 'WAITING');
-    return;
-  }
-
-  if (s.tilePhase === 'WAITING') {
-    const n = nextSequentialNote();
-    if (!n) return;
-    if (t >= nT(n) - ahead) {
-      s.activeTile = n;
-      setTilePhase(s, 'MOVING');
-    }
-    return;
-  }
-
-  const n = s.activeTile;
-  if (!n) { setTilePhase(s, 'WAITING'); return; }
-  const nt = nT(n);
-
-  if (s.tilePhase === 'MOVING' && t >= nt) {
-    setTilePhase(s, 'BOTTOM_REACHED');
-    return;
-  }
-
-  if (n.judged) {
-    startTileRemoval(t, nt);
-    return;
-  }
-  if (t > nt + w) {
-    registerMiss(n);
-    startTileRemoval(t, nt);
-  }
-}
-
-function updateHeldNotes(dt, t) {
-  const s = state;
-  for (const n of s.chart.notes) {
-    if (!n.judged || !n.holding) continue;
-    const nt = nT(n);
-    n.holdT += dt;
-    if (input.isLaneDown(n.lane) && t < nt + n.length) {
-      const gain = 38 * s.multiplier * (s.starActive ? 2 : 1) * dt;
-      s.score += gain;
-      s.sustainScore += gain;
-      s.rock = Math.min(100, s.rock + 2 * dt);
-    } else if (t >= nt + n.length) {
-      n.holding = false;
-      n.completed = true;
-    } else if (n.length > 0 && !input.isLaneDown(n.lane)) {
-      n.holding = false;
-      n.completed = true;
-    }
-  }
-}
-
-function updateNotes(dt, t) {
-  const s = state;
-  if (s.boardStyle === 'tiles') {
-    updateHeldNotes(dt, t);
-    updateSequentialTiles(t);
-    return;
-  }
-  const w = BASE_WINDOWS.miss * windowScale();
-  updateHeldNotes(dt, t);
-  for (const n of s.chart.notes) {
-    if (!n.judged && !n.hit && t > nT(n) + w) registerMiss(n);
-  }
-}
-
-function updateDrain(dt) {
-  const s = state;
-  if (s.autoplay) return;
-  const d = DIFF_SETTINGS[s.difficulty].drain;
-  s.rock = Math.max(0, s.rock - d * dt * 3);
-}
-
-function updateStarPower(dt, t) {
+function updateStarPower(dt) {
   const s = state;
   if (s.starActive) {
     s.starTimer -= dt;
@@ -457,66 +268,16 @@ function updateStarPower(dt, t) {
   }
 }
 
-function laneNoteCandidate(lane, t) {
+function updateDrain(dt) {
   const s = state;
-  const w = BASE_WINDOWS.miss * windowScale();
-  if (s.boardStyle === 'tiles') {
-    const n = s.activeTile;
-    if (!n || n.judged || n.missed || n.lane !== lane) return null;
-    return Math.abs(nT(n) - t) <= w ? n : null;
-  }
-  let best = null;
-  let bestDiff = Infinity;
-  for (const n of s.chart.notes) {
-    if (n.judged || n.hit || n.lane !== lane) continue;
-    const nt = nT(n);
-    const d = Math.abs(nt - t);
-    if (nt - t > w) continue; // too far in future
-    if (t - nt > w) continue; // too late
-    if (d < bestDiff) { bestDiff = d; best = n; }
-  }
-  return best;
-}
-
-function onLaneDown(lane) {
-  const s = state;
-  if (!s || s.phase !== 'playing') return;
-  if (lane < 0 || lane >= s.laneCount) return;
-  s.laneFlash[lane] = 1;
   if (s.autoplay) return;
-  const t = s.songTime;
-  const note = laneNoteCandidate(lane, t);
-  if (note) {
-    judgeNote(note, t);
-  } else {
-    // stray press
-    s.rock = Math.max(0, s.rock - 2.0);
-  }
+  const d = (DIFF_SETTINGS[s.difficulty] || DIFF_SETTINGS.normal).drain;
+  s.rock = Math.max(0, s.rock - d * dt * 3);
 }
 
-function onLaneUp(lane) {
+function applyHit(event) {
   const s = state;
-  if (!s || s.phase !== 'playing') return;
-  if (s.autoplay) return;
-  for (const n of s.chart.notes) {
-    if (n.lane === lane && n.holding) {
-      n.holding = false;
-      n.completed = true;
-    }
-  }
-}
-
-function judgeNote(note, t) {
-  const s = state;
-  const scale = windowScale();
-  const diff = Math.abs(nT(note) - t);
-  let rating;
-  if (diff <= BASE_WINDOWS.perfect * scale) rating = 'perfect';
-  else if (diff <= BASE_WINDOWS.great * scale) rating = 'great';
-  else rating = 'good';
-
-  note.hit = true;
-  note.judged = true;
+  const rating = event.rating;
   s.hitsJudged++;
   if (rating === 'perfect') s.perfect++;
   else if (rating === 'great') s.great++;
@@ -529,49 +290,136 @@ function judgeNote(note, t) {
   s.score += base * s.multiplier * (s.starActive ? 2 : 1);
   s.comboFlash = 1;
 
-  // ROCK meter: Perfect +3, Great +2, Good +1 (scaled a little by difficulty).
-  const gain = (UI.rock[rating] != null ? UI.rock[rating] : 0) * DIFF_SETTINGS[s.difficulty].rockGain;
+  const gain = (UI.rock[rating] != null ? UI.rock[rating] : 0) * (DIFF_SETTINGS[s.difficulty] || DIFF_SETTINGS.normal).rockGain;
   s.rock = Math.max(0, Math.min(100, s.rock + gain));
-  // STAR gauge: Perfect +2%, Great +1%.
-  addStarPower(rating === 'perfect' ? UI.star.perfect : rating === 'great' ? UI.star.great : 0);
-
-  if (note.length > 0) {
-    note.holding = true;
-    note.holdT = 0;
+  if (!s.starActive && s.starPower < 100) {
+    const add = rating === 'perfect' ? UI.star.perfect : rating === 'great' ? UI.star.great : 0;
+    s.starPower = Math.min(100, s.starPower + add);
   }
 
-  pushJudge(rating, note.lane);
+  s.judgePops.push({ rating, time: s.songTime, lane: event.lane });
+  if (s.judgePops.length > 12) s.judgePops.shift();
   s.hitFlash = 1;
   if (s.settings.screenShake) s.shake = Math.min(6, s.shake + 3);
-  if (callbacks && callbacks.onHit) callbacks.onHit(note.lane, rating);
+  if (callbacks && callbacks.onHit) callbacks.onHit(event.lane, rating);
 }
 
-function registerMiss(note) {
+function applyMiss(event) {
   const s = state;
-  note.missed = true;
-  note.judged = true;
   s.miss++;
   s.combo = 0;
   s.multiplier = 1;
   s.rock = Math.max(0, Math.min(100, s.rock + (UI.rock.miss != null ? UI.rock.miss : -8)));
-  pushJudge('miss', note.lane);
+  s.judgePops.push({ rating: 'miss', time: s.songTime, lane: event.lane });
+  if (s.judgePops.length > 12) s.judgePops.shift();
   s.missFlash = 1;
-  // Game-mode consequence of a miss (docs/02).
   if (s.gameMode === 'classic') {
-    s.pendingFail = true;            // miss ends the run
+    s.pendingFail = true;
   } else {
-    s.lives = Math.max(0, s.lives - 1); // Ubuzima: lose one life
+    s.lives = Math.max(0, s.lives - 1);
     if (s.lives <= 0) s.pendingFail = true;
   }
-  if (callbacks && callbacks.onMiss) callbacks.onMiss(note.lane);
+  if (callbacks && callbacks.onMiss) callbacks.onMiss(event.lane);
 }
 
-function addStarPower(amount) {
+function handleEvents(events) {
   const s = state;
-  if (s.starActive) return;
-  if (s.starPower < 100) {
-    s.starPower = Math.min(100, s.starPower + amount);
+  if (!s || !events || !events.length) { syncActive(); return; }
+  for (const ev of events) {
+    if (ev.type === 'hit') {
+      applyHit(ev);
+      // Beat-by-beat sound: one segment for this tile, from its charted beat
+      // until the next charted tile. Misses and wrong lanes play nothing.
+      if (s.soundMode === 'beat' && s.beatPlayer) {
+        s.lastSegment = s.beatPlayer.play(ev.tile, s.duration);
+      }
+    } else if (ev.type === 'miss') {
+      applyMiss(ev);
+      if (ev.reason === 'earlyRelease' && s.beatPlayer) s.beatPlayer.stop(RELEASE_FADE);
+    }
+    // holdComplete: the hold segment reaches its own end, no extra action.
   }
+  syncActive();
+}
+
+function shouldFail() {
+  const s = state;
+  if (!s || s.autoplay) return false;
+  if (s.pendingFail && !s.settings.noFail) return true;
+  if (s.gameMode === 'meter' && s.rock <= 0 && !s.settings.noFail) return true;
+  if (s.miss >= 10 && s.phase === 'playing') return true;
+  return false;
+}
+
+export function update(dt) {
+  if (!state) return;
+  const s = state;
+  if (s.phase === 'idle' || s.phase === 'paused' || s.phase === 'results') return;
+
+  // One clock only: the audio clock. No timers or frame counts here.
+  s.songTime = audio.songTime();
+  s.fps = dt > 0 ? Math.round(1 / dt) : 0;
+
+  if (s.phase === 'countdown') {
+    const c = Math.ceil(-s.songTime + 0.0001);
+    s.countdownValue = Math.max(0, c);
+    if (c !== countdownLast && c >= 0) countdownLast = c;
+    // Let a tile appear during the last countdown beat, but never judge or
+    // remove hearts before the song starts.
+    const pre = s.engine.tick(s.songTime);
+    if (pre.length) syncActive();
+    if (s.songTime >= 0 && s.phase === 'countdown') s.phase = 'playing';
+    updateFlashes(dt);
+    return;
+  }
+
+  // playing
+  const t = s.songTime;
+  s.progress = Math.min(1, Math.max(0, t / (s.duration || 1)));
+  s.judgePops = s.judgePops.filter((p) => t - p.time < 0.7);
+
+  updateStarPower(dt);
+  updateDrain(dt);
+  handleEvents(s.engine.tick(t));
+  if (shouldFail()) { failSong(); return; }
+
+  if (s.autoplay && s.phase === 'playing') {
+    handleEvents(s.engine.autoplay(t));
+    if (shouldFail()) { failSong(); return; }
+  }
+  updateFlashes(dt);
+
+  if (s.duration && t > s.duration + 1.5) finishSong();
+}
+
+function onLaneDown(lane) {
+  const s = state;
+  if (!s || s.phase !== 'playing') return;
+  if (!Number.isInteger(lane) || lane < 0 || lane >= NEON_LANES) return;
+  s.laneFlash[lane] = 1;
+  if (s.autoplay) return;
+  const res = s.engine.press(lane, s.songTime);
+  handleEvents(res.events);
+  if (shouldFail()) { failSong(); return; }
+  if (s.phase !== 'playing') return;
+  // A tap counts once, only for the active tile, in its lane. Stray presses
+  // (wrong lane, or too early) do not hit anything; they only cool the meter.
+  if (res.judgement && (res.judgement.type === 'stray' || res.judgement.type === 'early')) {
+    s.rock = Math.max(0, s.rock - 1.5);
+  }
+}
+
+function onLaneUp(lane) {
+  const s = state;
+  if (!s || s.phase !== 'playing' || s.autoplay) return;
+  if (!Number.isInteger(lane) || lane < 0 || lane >= NEON_LANES) return;
+  if (!s.engine) return;
+  // Long (hold) tiles need the key or pointer to stay down. Tap tiles are
+  // already complete on press, so a quick release does nothing for them.
+  const res = s.engine.release(lane, s.songTime);
+  if (!res.events.length && !res.judgement) return;
+  handleEvents(res.events);
+  if (shouldFail()) { failSong(); return; }
 }
 
 export function activateStar() {
@@ -586,52 +434,36 @@ export function activateStar() {
   }
 }
 
-function pushJudge(rating, lane) {
-  state.judgePops.push({ rating, time: state.songTime, lane });
-  if (state.judgePops.length > 12) state.judgePops.shift();
-}
-
-function autoplayStep(t) {
+function stopRunAudio() {
   const s = state;
-  if (s.boardStyle === 'tiles') {
-    const n = s.activeTile;
-    if (n && !n.judged && t >= nT(n) - 0.001) {
-      judgeNote(n, nT(n));
-      if (n.holding) autoRelease.push(n);
-    }
-    return;
-  }
-  for (const n of s.chart.notes) {
-    const nt = nT(n);
-    if (!n.judged && t >= nt - 0.001) {
-      judgeNote(n, nt);
-      if (n.holding) autoRelease.push(n);
-    }
-    if (n.holding && t >= nt + n.length) {
-      n.holding = false;
-      n.completed = true;
-    }
-  }
+  if (s && s.beatPlayer) { try { s.beatPlayer.stop(0.03); } catch (e) {} }
+  audio.stopSource();
 }
 
 function failSong() {
   const s = state;
   s.fail = true;
   s.phase = 'results';
-  audio.stopSource();
+  s.totalNotes = s.perfect + s.great + s.good + s.miss;
+  stopRunAudio();
+  if (s.engine) s.engine.unmount();
+  s.activeTile = null;
   if (callbacks && callbacks.onEnd) callbacks.onEnd(buildResults());
 }
 
 function finishSong() {
   const s = state;
   s.phase = 'results';
-  audio.stopSource();
+  s.totalNotes = s.perfect + s.great + s.good + s.miss;
+  stopRunAudio();
+  if (s.engine) s.engine.unmount();
+  s.activeTile = null;
   if (callbacks && callbacks.onEnd) callbacks.onEnd(buildResults());
 }
 
 export function buildResults() {
   const s = state;
-  const total = s.totalNotes || 1;
+  const total = Math.max(1, s.perfect + s.great + s.good + s.miss);
   const accuracy = ((s.perfect + s.great * 0.7 + s.good * 0.4) / total) * 100;
   const score = Math.round(s.score + s.sustainScore);
   let grade = 'F';
@@ -667,7 +499,7 @@ export function buildResults() {
     gameMode: s.gameMode,
     lives: s.lives,
     livesMax: s.livesMax,
-    totalNotes: s.totalNotes,
+    totalNotes: s.perfect + s.great + s.good + s.miss,
     fullCombo: s.miss === 0 && !s.fail,
     failed: s.fail
   };
@@ -675,11 +507,8 @@ export function buildResults() {
 
 export async function saveResult(results) {
   const s = state;
-  if (!s.song) return null;
+  if (!s || !s.song) return null;
   const songId = s.song.id;
-  if (s.song.source === 'db') {
-    // also update in-memory
-  }
   const prev = await storage.getBestScore(songId, s.difficulty);
   const isBest = !prev || results.score > prev.score;
   const rec = {

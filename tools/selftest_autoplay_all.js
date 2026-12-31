@@ -34,12 +34,13 @@ export async function run() {
 
       let now = -3;
       const end = (buf.duration || 0) + 4;
+      const step = 1 / 60; // 60 fps: every autoplay press lands inside the Perfect window
       let guard = 0;
       while (!result && now < end && guard < 200000) {
-        now += 0.05;
+        now += step;
         guard++;
         g.audio._setSongTimeOverride(now);
-        g.game.update(0.05);
+        g.game.update(step);
       }
       g.audio.stopSource();
       const total = chart.notes.length;

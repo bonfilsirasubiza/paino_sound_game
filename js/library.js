@@ -6,7 +6,8 @@ import { analyzeBuffer } from './analyzer.js';
 
 export const GENRES = ['Afrobeat', 'Gakondo', 'Hip hop', 'Gospel', 'Traditional', 'Other'];
 
-export const EXT_RE = /\.(mp3|wav|ogg|m4a|flac|aac|opus)$/i;
+export const EXT_RE = /\.(mp3|wav|ogg|m4a|flac|aac|opus|mp4|m4v|mov|webm|ogv)$/i;
+export const VIDEO_RE = /\.(mp4|m4v|mov|webm|ogv)$/i;
 
 let library = [];
 let previewStop = null;
@@ -111,7 +112,10 @@ export async function loadLibrary() {
         cover: s.cover || null,
         source: 'db',
         audioBlob: s.audioBlob || null,
+        videoBlob: s.videoBlob || null,
+        videoMime: s.videoMime || '',
         charts: s.charts || null,
+        beats: Array.isArray(s.beats) ? s.beats : null,
         size: s.size || 0,
         dedupeKey: s.dedupeKey
       });
@@ -268,16 +272,22 @@ export async function importFiles(files, opts = {}) {
         continue;
       }
 
-      let bpm = 0, offset = 0, charts = null;
+      let bpm = 0, offset = 0, charts = null, beats = null;
       if (autoAnalyze) {
         try {
           const res = await analyzeBuffer(decoded, { seed: (i + 1) * 17 });
-          bpm = res.bpm; offset = res.offset; charts = res.charts;
+          bpm = res.bpm; offset = res.offset; charts = res.charts; beats = res.beats || null;
         } catch (e) {
-          bpm = 120; offset = 0;
+          // Do not invent a BPM or offset. The play screen will ask the player
+          // to add timing instead of guessing.
+          bpm = 0; offset = 0; charts = null; beats = null;
         }
       }
 
+      // Video files also keep their picture. The decoded audio track is used
+      // for the music, notes and clock; the video plays behind the board.
+      const mime = file.type || '';
+      const isVideo = VIDEO_RE.test(file.name) || mime.startsWith('video/');
       const song = {
         title,
         artist,
@@ -291,7 +301,10 @@ export async function importFiles(files, opts = {}) {
         favorite: false,
         cover: id3.cover,
         charts,
+        beats,
         audioBlob: arrayBuffer,
+        videoBlob: isVideo ? arrayBuffer : null,
+        videoMime: isVideo ? (mime || 'video/mp4') : '',
         dedupeKey: title + '|' + file.size,
         createdAt: Date.now()
       };
@@ -347,17 +360,29 @@ export async function persistSong(song) {
       existing.bpm = song.bpm;
       existing.offset = song.offset;
       existing.genre = song.genre;
+      if (Array.isArray(song.beats)) existing.beats = song.beats;
       await storage.putSong(existing);
     }
   }
 }
 
+function chartsWithBeats(charts, beats) {
+  if (!charts || !Array.isArray(beats)) return charts;
+  for (const d of Object.keys(charts)) {
+    if (charts[d] && !Array.isArray(charts[d].beats)) charts[d].beats = beats.slice();
+  }
+  return charts;
+}
+
 export async function saveCharts(song, charts) {
   song.charts = charts;
+  const beats = charts && charts.expert && Array.isArray(charts.expert.beats) ? charts.expert.beats : null;
+  if (beats) song.beats = beats;
   if (song.source === 'db') {
     const existing = await storage.getSong(song.dbId);
     if (existing) {
       existing.charts = charts;
+      if (beats) existing.beats = beats;
       if (charts.expert) {
         existing.bpm = charts.expert.bpm;
         existing.offset = charts.expert.offset;
@@ -367,16 +392,49 @@ export async function saveCharts(song, charts) {
   }
 }
 
-/* Manually correct BPM/offset and regenerate all 4 charts from the audio */
+/* Manually correct BPM / first-beat offset (offset in seconds) and regenerate
+   all 4 charts from the audio. Invalid values are rejected, never guessed. */
 export async function setSongTiming(song, bpm, offset) {
-  song.bpm = Number(bpm) || song.bpm || 120;
-  song.offset = Number(offset) || 0;
+  if (!song) throw new Error('Song is missing.');
+  const bpmNum = Number(bpm);
+  const offNum = Number(offset);
+  if (!Number.isFinite(bpmNum) || bpmNum <= 0) throw new Error('BPM must be greater than zero.');
+  if (!Number.isFinite(offNum)) throw new Error('First beat must be a finite number of seconds.');
   const buf = await getSongBuffer(song);
-  if (buf) {
-    const res = await analyzeBuffer(buf, { bpm: song.bpm, offset: song.offset, seed: (song.title || '').length + 3 });
-    song.charts = res.charts;
-    song.bpm = res.bpm;
-    song.offset = res.offset;
+  if (!buf) throw new Error('Audio is not available for this song.');
+  const res = await analyzeBuffer(buf, {
+    bpm: bpmNum,
+    offset: offNum,
+    seed: (song.title || '').length + 3
+  });
+  song.bpm = bpmNum;
+  song.offset = offNum;
+  song.beats = res.beats || null;
+  song.charts = res.charts;
+  song.charts = chartsWithBeats(song.charts, song.beats);
+  await persistSong(song);
+  return song;
+}
+
+/* Save hand-corrected beat times (seconds). Times must be increasing and
+   non-negative; they become the chart's beat times for every difficulty. */
+export async function setSongBeats(song, beats) {
+  if (!song) throw new Error('Song is missing.');
+  const list = [];
+  for (const b of (Array.isArray(beats) ? beats : [])) {
+    const n = Number(b);
+    if (!Number.isFinite(n) || n < 0) throw new Error('Beat times must be non-negative numbers of seconds.');
+    if (list.length && n <= list[list.length - 1]) throw new Error('Beat times must be in increasing order.');
+    list.push(+n.toFixed(4));
+  }
+  if (list.length < 2) throw new Error('Add at least two beat times.');
+  song.beats = list;
+  const charts = song.charts || null;
+  if (charts) {
+    for (const d of Object.keys(charts)) {
+      if (charts[d]) charts[d].beats = list.slice();
+    }
+    song.charts = charts;
   }
   await persistSong(song);
   return song;
@@ -412,8 +470,8 @@ export async function getSongBuffer(song) {
   if (song.source === 'demo') {
     return getDemoBuffer(song.demoIndex);
   }
-  if (song.source === 'db' && song.audioBlob) {
-    try { return await audio.decodeAudioData(song.audioBlob); } catch { return null; }
+  if (song.source === 'db' && (song.audioBlob || song.videoBlob)) {
+    try { return await audio.decodeAudioData(song.audioBlob || song.videoBlob); } catch { return null; }
   }
   if ((song.source === 'index' || song.path) && song.path) {
     try {
@@ -426,7 +484,11 @@ export async function getSongBuffer(song) {
 }
 
 export async function getSongCharts(song) {
-  if (song.charts) return song.charts;
+  if (song.charts) {
+    const beats = Array.isArray(song.beats) ? song.beats : null;
+    if (beats) chartsWithBeats(song.charts, beats);
+    return song.charts;
+  }
   if (song.source === 'demo') {
     const charts = buildDemoCharts(song.demoIndex);
     song.charts = charts;
@@ -439,12 +501,14 @@ export async function getSongCharts(song) {
   song.charts = res.charts;
   song.bpm = res.bpm;
   song.offset = res.offset;
+  song.beats = res.beats || null;
   if (song.source === 'db') {
     const existing = await storage.getSong(song.dbId);
     if (existing) {
       existing.charts = res.charts;
       existing.bpm = res.bpm;
       existing.offset = res.offset;
+      existing.beats = song.beats;
       await storage.putSong(existing);
     }
   }
@@ -475,7 +539,7 @@ export async function exportLibraryJSON() {
     title: s.title, artist: s.artist, album: s.album, genre: s.genre,
     bpm: s.bpm, offset: s.offset, duration: s.duration, size: s.size,
     isRwandan: s.isRwandan, favorite: s.favorite, charts: s.charts, cover: s.cover,
-    dedupeKey: s.dedupeKey
+    beats: s.beats || null, dedupeKey: s.dedupeKey
   }));
   const scores = await storage.getAllScores();
   const settings = storage.loadSettings();
@@ -491,7 +555,8 @@ export async function importLibraryJSON(json) {
         title: s.title, artist: s.artist, album: s.album, genre: s.genre,
         bpm: s.bpm, offset: s.offset, duration: s.duration, size: s.size,
         isRwandan: !!s.isRwandan, favorite: !!s.favorite, cover: s.cover || null,
-        charts: s.charts || null, dedupeKey: s.dedupeKey || (s.title + '|' + (s.size || 0)),
+        charts: s.charts || null, beats: Array.isArray(s.beats) ? s.beats : null,
+        dedupeKey: s.dedupeKey || (s.title + '|' + (s.size || 0)),
         createdAt: Date.now()
       };
       await storage.addSongNoDup(song);

@@ -12,7 +12,7 @@ export const ACCENTS = [
   { id: 'gold',    labelKey: 'accentGold',    c: C.hexe2a83a, ink: C.hex2a1c02 },
   { id: 'coral',   labelKey: 'accentCoral',   c: C.hexf0715e, ink: C.hex2b0d08 },
   { id: 'green',   labelKey: 'accentGreen',   c: C.hex3cb371, ink: C.hex04231a },
-  { id: 'blue',    labelKey: 'accentBlue',    c: C.hex5a9cf5, ink: C.hex061733 },
+  { id: 'blue',    labelKey: 'accentBlue',    c: C.hex0755e8, ink: C.hexffffff },
   { id: 'magenta', labelKey: 'accentMagenta', c: C.hexe0559f, ink: C.hex2c0620 },
   { id: 'sky',     labelKey: 'accentSky',     c: C.hex4fc3e8, ink: C.hex04212b }
 ];
@@ -27,7 +27,7 @@ export const ACCENT_SETS = [
 const ACCENT_SET_COLORS = {
   classic: {
     teal: C.hex17b9c9, violet: C.hex8a7bf2, gold: C.hexe2a83a, coral: C.hexf0715e,
-    green: C.hex3cb371, blue: C.hex5a9cf5, magenta: C.hexe0559f, sky: C.hex4fc3e8
+    green: C.hex3cb371, blue: C.hex0755e8, magenta: C.hexe0559f, sky: C.hex4fc3e8
   },
   rwanda: {
     teal: C.hex002395, violet: C.hexf9e300, gold: C.hex00a650, coral: C.hex17b9c9,
@@ -46,13 +46,13 @@ const ACCENT_SET_COLORS = {
 import { hexToRgb, ensureReadable, luminance } from './contrast.js';
 
 export const MODES = ['auto', 'ijoro', 'umucyo']; // ijoro = dark, umucyo = light
-export const MODE_BG = { ijoro: C.hex0a1024, umucyo: C.hexfbf7ef };
+export const MODE_BG = { ijoro: C.hex0a1024, umucyo: C.hexeaf4ff };
 export const TEXT_SIZES = [90, 100, 110, 120];
 
 export const DEFAULTS = {
-  mode: 'auto',
+  mode: 'umucyo',
   accentSet: 'classic',
-  accent: 'teal',
+  accent: 'blue',
   colorblind: false,
   highContrast: false,
   reduceMotion: false,

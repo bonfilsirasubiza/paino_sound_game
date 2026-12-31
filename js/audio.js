@@ -1,4 +1,6 @@
-const AC = window.AudioContext || window.webkitAudioContext;
+// Guarded so pure helpers (beat-sync, analyzer tests) can import this module
+// in Node, where there is no window or AudioContext.
+const AC = typeof window !== 'undefined' ? (window.AudioContext || window.webkitAudioContext) : null;
 
 let ctx = null;
 let masterGain = null;
@@ -48,19 +50,70 @@ export function getMusicVolume() { return musicGain ? musicGain.gain.value : 0.8
 export function now() { return getContext().currentTime; }
 
 /* ---------- playback ---------- */
-export function startSong(buffer, offset = 0, delay = 0) {
+// muted:true keeps the buffer source running as the master clock but routes it
+// through a zero gain, so beat-by-beat mode stays silent between taps.
+export function startSong(buffer, offset = 0, delay = 0, opts = {}) {
   const c = getContext();
   stopSource();
   _buffer = buffer;
   const when = c.currentTime + Math.max(0, delay);
   _src = c.createBufferSource();
   _src.buffer = buffer;
-  _src.connect(musicGain);
+  if (opts.muted) {
+    const silent = c.createGain();
+    silent.gain.value = 0;
+    _src.connect(silent);
+    silent.connect(masterGain);
+  } else {
+    _src.connect(musicGain);
+  }
   try { _src.start(when, Math.max(0, Math.min(buffer.duration, offset))); } catch (e) {}
   _startCtx = when;
   _startOffset = Math.max(0, offset);
   _playing = true;
   _paused = false;
+}
+
+/* ---------- beat-by-beat segments ---------- */
+// Play one slice of the song buffer (offset + duration) with short fades so
+// there is no click. Returns a handle used by stopSegment().
+export function playSegment(buffer, seg) {
+  const c = getContext();
+  if (!buffer || !seg) return null;
+  const duration = Math.max(0, Math.min(seg.duration, buffer.duration - seg.offset));
+  if (!(duration > 0.005)) return null;
+  const now = c.currentTime;
+  const when = now + 0.004; // tiny look-ahead so the fade starts cleanly
+  const src = c.createBufferSource();
+  src.buffer = buffer;
+  const gain = c.createGain();
+  src.connect(gain);
+  gain.connect(musicGain);
+  const fadeIn = Math.max(0.002, Math.min(seg.fadeIn || 0.012, duration / 3));
+  const fadeOut = Math.max(0.005, Math.min(seg.fadeOut || 0.06, duration / 3));
+  gain.gain.setValueAtTime(0.0001, when);
+  gain.gain.linearRampToValueAtTime(1, when + fadeIn);
+  gain.gain.setValueAtTime(1, when + Math.max(fadeIn, duration - fadeOut));
+  gain.gain.linearRampToValueAtTime(0.0001, when + duration);
+  try { src.start(when, seg.offset, duration + 0.01); } catch (e) { return null; }
+  const handle = { src, gain, seg, startedAt: when };
+  src.onended = () => { try { src.disconnect(); gain.disconnect(); } catch (e) {} };
+  return handle;
+}
+
+// Fade out one segment and stop it. Safe to call more than once.
+export function stopSegment(handle, fade = 0.06) {
+  if (!handle) return;
+  const c = getContext();
+  const now = c.currentTime;
+  const f = Math.max(0.005, Number(fade) || 0.06);
+  try {
+    const g = handle.gain.gain;
+    g.cancelScheduledValues(now);
+    g.setValueAtTime(Math.max(0.0001, g.value), now);
+    g.linearRampToValueAtTime(0.0001, now + f);
+  } catch (e) { /* ignore */ }
+  try { handle.src.stop(now + f + 0.01); } catch (e) { /* already stopped */ }
 }
 
 export function stopSource() {

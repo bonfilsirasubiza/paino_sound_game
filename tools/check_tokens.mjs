@@ -35,6 +35,8 @@ const files = [
   'js/purchase.js',
   'js/ads.js',
   'js/particles.js',
+  'js/beat-sync.js',
+  'js/neon-engine.js',
   'js/validate.js',
   ...fs.readdirSync('css', { withFileTypes: true }).filter((e) => e.isFile() && /^ui-[a-z]+\.css$/.test(e.name) && e.name !== 'ui-steps.css').map((e) => 'css/' + e.name)
 ];

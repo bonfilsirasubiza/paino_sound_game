@@ -29,6 +29,8 @@ let homeIndex = 0;
 let currentPlaylist = null;
 let toastTimer = null;
 let currentScreen = 'menu-main';
+let importTimingSong = null;
+let importTimingReq = 0;
 
 const SHELL_TITLES = {
   'menu-main': 'appName',
@@ -43,8 +45,9 @@ const SHELL_TITLES = {
   'menu-leaderboard': 'navLeaderboard',
   'menu-artist': 'artist',
   'menu-team': 'team',
-  'menu-privacy': 'privacy',
+  'menu-privacy': 'privacyPolicy',
   'menu-achievements': 'achievements',
+  'menu-profile': 'navProfile',
   'menu-daily': 'dailyReward',
   'menu-stats': 'stats'
 };
@@ -52,10 +55,19 @@ const SHELL_TITLES = {
 const NAV_ITEMS = [
   { id: 'menu-main', key: 'navHome', icon: 'home', go: () => goMain() },
   { id: 'menu-library', key: 'navLibrary', icon: 'library', go: () => goLibrary() },
+  { id: 'menu-achievements', key: 'navAchievements', icon: 'trophy', go: () => goAchievements() },
+  { id: 'menu-profile', key: 'navProfile', icon: 'user', go: () => goProfile() },
+  { id: 'menu-more', key: 'navMore', icon: 'more', go: () => openMoreSheet() }
+];
+
+const TOP_LINKS = [
+  { id: 'menu-library', key: 'navMusic', icon: 'library', go: () => goLibrary() },
   { id: 'menu-shop', key: 'navShop', icon: 'shop', go: () => goShop() },
   { id: 'menu-leaderboard', key: 'navLeaderboard', icon: 'trophy', go: () => goLeaderboard() },
   { id: 'menu-settings', key: 'navSettings', icon: 'gear', go: () => goSettings() }
 ];
+
+const PRIMARY_SCREENS = ['menu-main', 'menu-library', 'menu-achievements', 'menu-profile', 'menu-shop', 'menu-leaderboard', 'menu-settings', 'menu-daily'];
 
 function el(tag, props = {}, children = []) {
   const e = document.createElement(tag);
@@ -81,13 +93,35 @@ function el(tag, props = {}, children = []) {
 function clear(e) { while (e.firstChild) e.removeChild(e.firstChild); }
 
 function buildShell() {
-  const back = el('button', { type: 'button', class: 'tb-btn tb-back', html: ICONS.back, 'aria-label': i18n.t('back'), onClick: () => goMain() });
+  const back = el('button', { type: 'button', class: 'tb-btn tb-back', html: ICONS.back, 'aria-label': i18n.t('back'), onClick: () => {
+    if (currentScreen === 'menu-editor') { editor.close(); showScreen('menu-library'); refreshLibrary(); return; }
+    goMain();
+  } });
+  const logo = el('button', {
+    type: 'button', class: 'tb-logo', 'aria-label': i18n.t('gameTitle'),
+    onClick: () => goMain()
+  }, [
+    el('span', { class: 'tb-logo-mark', html: ICONS.library, 'aria-hidden': 'true' }),
+    el('span', { class: 'tb-logo-div', 'aria-hidden': 'true' }),
+    el('span', { class: 'tb-logo-text' }, [
+      el('span', { class: 'tb-logo-name', text: 'ISHEMA' }),
+      el('span', { class: 'tb-logo-tag', text: i18n.t('tagline') })
+    ])
+  ]);
   const title = el('div', { class: 'tb-title' });
-  const more = el('button', { type: 'button', class: 'tb-btn tb-more', html: ICONS.more, 'aria-label': i18n.t('more'), onClick: () => goMoreSheet() });
-  const bar = el('header', { id: 'app-topbar', class: 'app-topbar' }, [back, title, more]);
+  const links = el('nav', { class: 'tb-links', 'aria-label': i18n.t('mainNav') });
+  const linkBtns = TOP_LINKS.map((item) => {
+    const label = el('span', { class: 'tb-link-label', text: i18n.t(item.key) });
+    const button = el('button', {
+      type: 'button', class: 'tb-link', dataset: { screen: item.id }, title: i18n.t(item.key), onClick: item.go
+    }, [el('span', { class: 'tb-link-icon', html: ICONS[item.icon], 'aria-hidden': 'true' }), label]);
+    links.appendChild(button);
+    return { item, button, label };
+  });
+  const bar = el('header', { id: 'app-topbar', class: 'app-topbar' }, [back, logo, title, links]);
   root.insertBefore(bar, root.firstChild);
 
-  const nav = el('nav', { id: 'app-bottomnav', class: 'app-bottomnav' });
+  const nav = el('nav', { id: 'app-bottomnav', class: 'app-bottomnav', 'aria-label': i18n.t('mainNav') });
   const buttons = NAV_ITEMS.map((item) => {
     const label = el('span', { class: 'bn-label' });
     const button = el('button', {
@@ -95,7 +129,7 @@ function buildShell() {
       class: 'bottom-nav-btn',
       dataset: { screen: item.id },
       onClick: item.go
-    }, [el('span', { class: 'bn-icon', html: ICONS[item.icon] }), label]);
+    }, [el('span', { class: 'bn-icon', html: ICONS[item.icon], 'aria-hidden': 'true' }), label]);
     nav.appendChild(button);
     return { item, button, label };
   });
@@ -103,8 +137,9 @@ function buildShell() {
 
   dom.topbar = bar;
   dom.topbarBack = back;
+  dom.topbarLogo = logo;
   dom.topbarTitle = title;
-  dom.topbarMore = more;
+  dom.topLinks = linkBtns;
   dom.bottomnav = nav;
   dom.navButtons = buttons;
 }
@@ -113,20 +148,51 @@ function syncShell(id) {
   currentScreen = id;
   const shelled = Object.prototype.hasOwnProperty.call(SHELL_TITLES, id);
   const navIds = NAV_ITEMS.map((n) => n.id);
+  const primary = PRIMARY_SCREENS.includes(id);
   dom.topbar.hidden = !shelled;
   dom.bottomnav.hidden = !navIds.includes(id);
   document.body.dataset.shell = shelled ? 'on' : 'off';
-  dom.topbarTitle.textContent = shelled ? i18n.t(SHELL_TITLES[id]) : '';
-  dom.topbarBack.hidden = id === 'menu-main' || navIds.includes(id);
-  dom.topbarMore.hidden = id === 'menu-editor';
+  document.body.dataset.bottombar = navIds.includes(id) ? 'on' : 'off';
+  document.body.dataset.primary = primary ? 'on' : 'off';
+  dom.topbarBack.hidden = !shelled || primary;
   dom.topbarBack.setAttribute('aria-label', i18n.t('back'));
-  dom.topbarMore.setAttribute('aria-label', i18n.t('more'));
+  dom.topbarLogo.hidden = !shelled || !primary;
+  dom.topbarLogo.classList.toggle('active', id === 'menu-main');
+  dom.topbarTitle.hidden = !shelled || primary;
+  dom.topbarTitle.textContent = (!shelled || primary) ? '' : i18n.t(SHELL_TITLES[id]);
+  dom.topLinks.forEach(({ item, button, label }) => {
+    const text = i18n.t(item.key);
+    label.textContent = text;
+    button.title = text;
+    const active = id === item.id;
+    button.classList.toggle('active', active);
+    if (active) button.setAttribute('aria-current', 'page'); else button.removeAttribute('aria-current');
+  });
   dom.navButtons.forEach(({ item, button, label }) => {
-    label.textContent = i18n.t(item.key);
+    const text = i18n.t(item.key);
+    label.textContent = text;
     button.classList.toggle('active', id === item.id);
-    button.setAttribute('aria-label', i18n.t(item.key));
+    button.setAttribute('aria-label', text);
+    if (id === item.id) button.setAttribute('aria-current', 'page'); else button.removeAttribute('aria-current');
   });
 }
+
+function isOnline() { return typeof navigator === 'undefined' || navigator.onLine !== false; }
+
+function syncOnlineStatus() {
+  document.querySelectorAll('.hp-status').forEach((node) => {
+    const on = isOnline();
+    node.classList.toggle('is-online', on);
+    node.classList.toggle('is-offline', !on);
+    const lab = node.querySelector('.hp-status-label');
+    if (lab) lab.textContent = i18n.t(on ? 'online' : 'offline');
+  });
+  document.querySelectorAll('.hp-avatar-wrap').forEach((node) => {
+    node.classList.toggle('is-online', isOnline());
+    node.classList.toggle('is-offline', !isOnline());
+  });
+}
+
 
 function stateView(kind, titleKey, bodyKey, action) {
   const view = el('div', { class: 'state-view state-' + kind });
@@ -160,10 +226,62 @@ export const ICONS = {
   flame:   '<svg viewBox="0 0 24 24" class="ic ic-flame"><path d="M12 3c2 4 4 5 4 9a4 4 0 0 1-8 0c0-4 2-5 4-9Z"/></svg>',
   star:    '<svg viewBox="0 0 24 24" class="ic ic-spin"><path d="M12 3l2.6 5.6 6.1.7-4.5 4.1 1.2 6L12 16.9 6.6 19.4l1.2-6L3.3 9.3l6.1-.7Z"/></svg>',
   play:    '<svg viewBox="0 0 24 24" class="ic"><path d="M8 5l11 7-11 7Z"/></svg>',
-  heart:   '<svg viewBox="0 0 24 24" class="ic ic-bounce"><path d="M12 20s-7-4.4-7-9.3A3.7 3.7 0 0 1 12 8a3.7 3.7 0 0 1 7 2.7C19 15.6 12 20 12 20Z"/></svg>'
+  heart:   '<svg viewBox="0 0 24 24" class="ic ic-bounce"><path d="M12 20s-7-4.4-7-9.3A3.7 3.7 0 0 1 12 8a3.7 3.7 0 0 1 7 2.7C19 15.6 12 20 12 20Z"/></svg>',
+  user:    '<svg viewBox="0 0 24 24" class="ic"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>'
+};
+
+// Inline icons for the Library page and the selected-song controls.
+// They inherit colour and stroke from CSS (.lib-ico svg, .lib-head-ico svg).
+const LIB_ICO = {
+  note: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V6l10-2v12"/><circle cx="6" cy="18" r="3"/><circle cx="16" cy="16" r="3"/></svg>',
+  search: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg>',
+  grid: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.6"/><rect x="14" y="3" width="7" height="7" rx="1.6"/><rect x="3" y="14" width="7" height="7" rx="1.6"/><rect x="14" y="14" width="7" height="7" rx="1.6"/></svg>',
+  sort: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4v16M8 4L4.5 7.5M8 4l3.5 3.5M16 20V4M16 20l-3.5-3.5M16 20l3.5-3.5"/></svg>',
+  play: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l11 7-11 7Z" fill="currentColor" stroke="none"/></svg>',
+  easy: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="14" width="4" height="6" rx="1" fill="currentColor" stroke="none"/><rect x="10" y="10" width="4" height="10" rx="1" fill="currentColor" stroke="none"/><rect x="16" y="5" width="4" height="15" rx="1" fill="currentColor" stroke="none"/></svg>',
+  normal: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h3l2-6 3 12 3-14 3 16 2-8h4"/></svg>',
+  hard: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2L5 13h6l-1 9 8-12h-6Z" fill="currentColor" stroke="none"/></svg>',
+  expert: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18L2 7l5.5 4L12 4l4.5 7L22 7l-2 11Z" fill="currentColor" stroke="none"/></svg>',
+  headphones: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="13" width="4.5" height="7" rx="2"/><rect x="16.5" y="13" width="4.5" height="7" rx="2"/></svg>',
+  target: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r="1.2" fill="currentColor" stroke="none"/></svg>',
+  pencil: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-5L16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 2Z"/><path d="M14.5 5.5l3 3"/></svg>',
+  chart: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="13" width="4" height="7" rx="1" fill="currentColor" stroke="none"/><rect x="10" y="8" width="4" height="12" rx="1" fill="currentColor" stroke="none"/><rect x="16" y="4" width="4" height="16" rx="1" fill="currentColor" stroke="none"/><path d="M3 20h18"/></svg>',
+  share: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="12" r="2.4"/><circle cx="17" cy="6" r="2.4"/><circle cx="17" cy="18" r="2.4"/><path d="M8.2 10.8l6.6-3.6M8.2 13.2l6.6 3.6"/></svg>',
+  heart: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-7-9.3A3.7 3.7 0 0 1 12 8a3.7 3.7 0 0 1 7 2.7C19 15.6 12 20 12 20Z"/></svg>'
 };
 
 export function iconSVG(name) { return ICONS[name] || ICONS.more; }
+
+const CROWN_SVG = '<svg viewBox="0 0 64 44" aria-hidden="true"><defs><linearGradient id="ishemaCrown" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="rgb(108,194,255)"/><stop offset="1" stop-color="rgb(7,85,232)"/></linearGradient></defs><path d="M8 34 L4 13 L19 23 L32 4 L45 23 L60 13 L56 34 Z" fill="url(#ishemaCrown)" stroke="rgb(10,63,196)" stroke-width="2.4" stroke-linejoin="round"/><circle cx="4" cy="12" r="4.4" fill="rgb(108,194,255)" stroke="rgb(10,63,196)" stroke-width="1.6"/><circle cx="32" cy="4" r="5" fill="rgb(108,194,255)" stroke="rgb(10,63,196)" stroke-width="1.6"/><circle cx="60" cy="12" r="4.4" fill="rgb(108,194,255)" stroke="rgb(10,63,196)" stroke-width="1.6"/><rect x="8" y="33" width="48" height="6" rx="3" fill="rgb(7,85,232)"/></svg>';
+const BULB_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2v.1h5v-.1c0-.8.4-1.5 1-2A6 6 0 0 0 12 3Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+// Pointer tilt for a card: sets --rx / --ry / --sx / --sy (read by css/ui-3d.css).
+function attachTilt(node) {
+  let rect = null;
+  const onMove = (e) => {
+    if (prefersReducedMotion() || document.body.classList.contains('reduce-fx')) return;
+    if (!rect) rect = node.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const px = (e.clientX - rect.left) / rect.width;
+    const py = (e.clientY - rect.top) / rect.height;
+    if (px < 0 || px > 1 || py < 0 || py > 1) return;
+    node.style.setProperty('--sx', (px * 100) + '%');
+    node.style.setProperty('--sy', (py * 100) + '%');
+    node.style.setProperty('--ry', ((px - 0.5) * 5).toFixed(2) + 'deg');
+    node.style.setProperty('--rx', ((0.5 - py) * 5).toFixed(2) + 'deg');
+  };
+  const reset = () => {
+    rect = null;
+    node.style.setProperty('--rx', '0deg');
+    node.style.setProperty('--ry', '0deg');
+    node.classList.remove('pressing');
+  };
+  node.addEventListener('pointermove', onMove);
+  node.addEventListener('pointerenter', (e) => { rect = node.getBoundingClientRect(); onMove(e); });
+  node.addEventListener('pointerleave', reset);
+  node.addEventListener('pointercancel', reset);
+  return { reset, getRect: () => rect || node.getBoundingClientRect() };
+}
 
 // ---------------------------------------------------------------------------
 // createCard({ variant, icon, title, subtitle, badge, ring, mood, onClick,
@@ -209,26 +327,7 @@ export function createCard(opts = {}) {
   }
   (Array.isArray(children) ? children : [children]).forEach((c) => { if (c) card.appendChild(c); });
 
-  let rect = null;
-  const onMove = (e) => {
-    if (prefersReducedMotion()) return;
-    if (!rect) rect = card.getBoundingClientRect();
-    const px = (e.clientX - rect.left) / rect.width;
-    const py = (e.clientY - rect.top) / rect.height;
-    card.style.setProperty('--sx', (px * 100) + '%');
-    card.style.setProperty('--sy', (py * 100) + '%');
-    card.style.setProperty('--ry', ((px - 0.5) * 5).toFixed(2) + 'deg');
-    card.style.setProperty('--rx', ((0.5 - py) * 5).toFixed(2) + 'deg');
-  };
-  const reset = () => {
-    rect = null;
-    card.style.setProperty('--rx', '0deg');
-    card.style.setProperty('--ry', '0deg');
-    card.classList.remove('pressing');
-  };
-  card.addEventListener('pointermove', onMove);
-  card.addEventListener('pointerenter', (e) => { rect = card.getBoundingClientRect(); onMove(e); });
-  card.addEventListener('pointerleave', reset);
+  const tilt = attachTilt(card);
 
   if (mood) {
     const col = getMoodColor(mood);
@@ -243,9 +342,10 @@ export function createCard(opts = {}) {
     tick();
     if (!prefersReducedMotion()) {
       const rp = el('span', { class: 'icard-ripple' });
-      if (rect) {
-        rp.style.left = (e.clientX - rect.left) + 'px';
-        rp.style.top = (e.clientY - rect.top) + 'px';
+      const r = tilt.getRect();
+      if (r) {
+        rp.style.left = (e.clientX - r.left) + 'px';
+        rp.style.top = (e.clientY - r.top) + 'px';
       }
       card.appendChild(rp);
       setTimeout(() => rp.remove(), 620);
@@ -288,16 +388,17 @@ export function openQuickActions(anchor, actions) {
       onClick: () => { closeQuickActions(); a.onClick && a.onClick(); }
     }));
   });
-  box.appendChild(el('button', { class: 'btn danger qa-btn', text: (anchor && anchor.dataset.cancel) || 'Close', onClick: closeQuickActions }));
+  box.appendChild(el('button', { class: 'btn danger qa-btn', text: (anchor && anchor.dataset.cancel) || i18n.t('close'), onClick: closeQuickActions }));
   const close = (e) => { if (e.target === sheet) closeQuickActions(); };
   sheet.innerHTML = '';
+  sheet.classList.remove('profile-sheet');
   sheet.appendChild(box);
   sheet.classList.add('active');
   sheet.addEventListener('click', close);
 }
 export function closeQuickActions() {
   const sheet = document.getElementById('sheet');
-  if (sheet) { sheet.classList.remove('active'); sheet.innerHTML = ''; }
+  if (sheet) { sheet.classList.remove('active', 'profile-sheet'); sheet.innerHTML = ''; }
 }
 
 export function animateBadge(node, to) {
@@ -332,6 +433,7 @@ export function init(opts) {
     team: document.getElementById('menu-team'),
     privacy: document.getElementById('menu-privacy'),
     achievements: document.getElementById('menu-achievements'),
+    profile: document.getElementById('menu-profile'),
     daily: document.getElementById('menu-daily'),
     stats: document.getElementById('menu-stats'),
     hud: document.getElementById('hud'),
@@ -346,6 +448,8 @@ export function init(opts) {
   window.__ishemaBindings = input.getBindings();
   buildShell();
   syncShell('menu-main');
+  window.addEventListener('online', syncOnlineStatus);
+  window.addEventListener('offline', syncOnlineStatus);
   buildMain();
   buildLibrary();
   buildImport();
@@ -465,6 +569,7 @@ function moodFaceSVG(id) {
 
 function openSheet(box) {
   dom.sheet.innerHTML = '';
+  dom.sheet.classList.remove('profile-sheet');
   dom.sheet.appendChild(box);
   dom.sheet.classList.add('active');
   if (!dom.sheet.__wired) {
@@ -493,6 +598,102 @@ function homeSong() {
   return selectedSong || (last && library.getSongById(last)) || lib[idx] || lib[0];
 }
 
+const DEFAULT_AVATAR = 'assets/avatar-default.svg';
+
+// Profile picture with the default avatar as fallback (never a bare letter).
+function avatarImg(acc) {
+  const img = el('img', { src: (acc && acc.avatar) || DEFAULT_AVATAR, alt: '' });
+  img.addEventListener('error', () => {
+    if (!(img.getAttribute('src') || '').endsWith(DEFAULT_AVATAR)) img.src = DEFAULT_AVATAR;
+  });
+  return img;
+}
+
+// Small equalizer bars that pulse at the song's beat speed.
+function eqBars(bpm) {
+  const bars = el('span', { class: 'eq-bars', 'aria-hidden': 'true' });
+  const beat = bpm && bpm > 0 ? 60 / bpm : 0.5;
+  bars.style.setProperty('--beat', Math.max(0.25, Math.min(1.2, beat)).toFixed(2) + 's');
+  for (let i = 0; i < 5; i++) {
+    const b = el('i');
+    b.style.setProperty('--k', String(i));
+    bars.appendChild(b);
+  }
+  return bars;
+}
+
+// Tapping the avatar opens the player's card: name, online status, level and best score.
+async function openProfileCard() {
+  const acc = progress.getAccount() || {};
+  const playerName = acc.name || i18n.t('defaultPlayerName');
+  const li = progress.getLevelInfo();
+  const online = isOnline();
+  let best = 0;
+  try {
+    const top = await progress.getLocalLeaderboard(1);
+    best = top.length ? (top[0].score || 0) : 0;
+  } catch (e) { best = 0; }
+  const box = el('div', { class: 'sheet-box profile-card' });
+  box.appendChild(el('div', { class: 'sheet-handle' }));
+  const head = el('div', { class: 'pc-head' });
+  const av = el('span', { class: 'pc-avatar' });
+  av.appendChild(avatarImg(acc));
+  head.appendChild(av);
+  const meta = el('div', { class: 'pc-meta' });
+  meta.appendChild(el('div', { class: 'pc-name', text: playerName }));
+  const st = el('span', { class: 'hp-status' + (online ? ' is-online' : ' is-offline') });
+  st.appendChild(el('span', { class: 'hp-dot', 'aria-hidden': 'true' }));
+  st.appendChild(el('span', { class: 'hp-status-label', text: i18n.t(online ? 'online' : 'offline') }));
+  meta.appendChild(st);
+  head.appendChild(meta);
+  box.appendChild(head);
+  const rows = el('div', { class: 'pc-rows' });
+  const row = (label, value) => {
+    const r = el('div', { class: 'pc-row' });
+    r.appendChild(el('span', { class: 'pc-label', text: label }));
+    r.appendChild(el('b', { class: 'pc-value', text: String(value) }));
+    return r;
+  };
+  rows.appendChild(row(i18n.t('level'), 'L' + li.level + ' \u00b7 ' + li.rank));
+  rows.appendChild(row(i18n.t('bestScore'), best));
+  box.appendChild(rows);
+  const actions = el('div', { class: 'pc-actions' });
+  actions.appendChild(el('button', { type: 'button', class: 'btn primary', text: i18n.t('viewProfile'), onClick: () => { closeSheet(); goProfile(); } }));
+  actions.appendChild(el('button', { type: 'button', class: 'btn', text: i18n.t('close'), onClick: closeSheet }));
+  box.appendChild(actions);
+  openSheet(box);
+  dom.sheet.classList.add('profile-sheet');
+}
+
+function resizeProfilePhoto(file) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const size = 160;
+        const cv = document.createElement('canvas');
+        cv.width = size;
+        cv.height = size;
+        const c2 = cv.getContext('2d');
+        const s = Math.min(img.width, img.height) || 1;
+        c2.drawImage(img, (img.width - s) / 2, (img.height - s) / 2, s, s, 0, 0, size, size);
+        URL.revokeObjectURL(url);
+        resolve(cv.toDataURL('image/jpeg', 0.82));
+      } catch (e) { URL.revokeObjectURL(url); reject(e); }
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('image')); };
+    img.src = url;
+  });
+}
+
+// Rebuild every screen that shows the player avatar.
+function rebuildPlayerViews() {
+  buildMain();
+  buildLibrary();
+  if (currentScreen === 'menu-profile') buildProfile();
+}
+
 function buildMain() {
   const pm = progress.getMood();
   setMood(pm ? mascotMoodFor(pm) : 'idle');
@@ -502,82 +703,99 @@ function buildMain() {
   }
   clear(dom.main);
   const home = el('div', { class: 'home' });
+  // drifting music notes behind the Home content (decorative)
+  const homeNotes = el('div', { class: 'home-notes', 'aria-hidden': 'true' });
+  ['\u266A', '\u266B', '\u266A'].forEach((ch, i) => homeNotes.appendChild(el('span', { class: 'home-note n' + i, text: ch })));
+  home.appendChild(homeNotes);
 
-  // ---- top bar ----
-  const top = el('div', { class: 'home-top' });
-  const li = progress.getLevelInfo();
-  const lvlChip = el('button', { class: 'chip', title: i18n.t('level'), onClick: () => showToast(li.rank + ' \u00b7 ' + li.into + '/' + li.need + ' XP') });
-  lvlChip.appendChild(levelRing(li.pct));
-  lvlChip.appendChild(el('span', { class: 'rank-badge', text: 'L' + li.level }));
-  top.appendChild(lvlChip);
-
-  const coinChip = el('button', { class: 'chip coin-badge', title: i18n.t('shop'), onClick: () => goShop() });
-  coinChip.appendChild(el('span', { text: '\u25C9' }));
-  const coinVal = el('span', { text: '0' });
-  coinChip.appendChild(coinVal);
-  countUp(coinVal, progress.getCoins());
-  top.appendChild(coinChip);
-
-  const ret = progress.getRetention ? (progress.getRetention() || {}) : {};
-  const streak = ret.streak || ret.currentStreak || 0;
-  top.appendChild(el('button', { class: 'chip flame-chip', title: i18n.t('dailyReward'), text: '\uD83D\uDD25 ' + streak, onClick: () => showToast(i18n.t('dailyReward')) }));
-
-  top.appendChild(el('span', { class: 'grow' }));
-
-  const moodChip = el('button', { class: 'chip mood-chip', onClick: () => openMoodSheet() });
-  moodChip.appendChild(el('span', { class: 'mood-dot' }));
-  moodChip.appendChild(el('span', { text: pm ? i18n.t(moodLabelKey(pm)) : i18n.t('moodQuestion') }));
-  top.appendChild(moodChip);
-
-  const mute = el('button', { class: 'chip', title: i18n.t('musicVolume'), text: (settings.musicVolume > 0 ? '\uD83D\uDD0A' : '\uD83D\uDD07'), onClick: (e) => {
-    settings.musicVolume = settings.musicVolume > 0 ? 0 : 0.8;
-    audio.setMusicVolume(settings.musicVolume);
-    e.currentTarget.textContent = settings.musicVolume > 0 ? '\uD83D\uDD0A' : '\uD83D\uDD07';
-    save();
-  } });
-  top.appendChild(mute);
-  home.appendChild(top);
-
-  // ---- wordmark ----
-  const wm = el('div', { class: 'wordmark' });
-  wm.appendChild(el('span', { class: 'wm-main', text: 'ISHEMA' }));
-  wm.appendChild(el('span', { class: 'wm-sub', text: 'PIANO BEATZ' }));
-  home.appendChild(wm);
-
-  // ---- mascot (peeks beside the card) ----
-  const mascot = createMascot({ size: 62 });
-  mascot.setMood(pm ? mascotMoodFor(pm) : 'idle');
-  const mWrap = el('div', { class: 'home-mascot' }, [mascot.el]);
-  home.appendChild(mWrap);
-  setTimeout(() => mascot.say(pm ? i18n.t(moodLabelKey(pm)) : i18n.t('mascotHi')), 400);
-
-  // ---- center card ----
   const song = homeSong();
-  const cc = el('div', { class: 'center-card icard' });
-  const ccTop = el('div', { class: 'cc-top' });
-  const cover = coverFor(song);
-  cover.className = 'cc-cover' + (song.cover ? '' : '');
-  ccTop.appendChild(cover);
-  const info = el('div', { class: 'cc-info' });
-  info.appendChild(el('div', { class: 'cc-title', text: song.title }));
-  info.appendChild(el('div', { class: 'cc-artist', text: song.artist + (song.bpm ? '  \u2022  ' + Math.round(song.bpm) + ' BPM' : '') }));
-  const stats = el('div', { class: 'cc-stats' });
-  const starsEl = el('span', { class: 'cc-stars', text: '\u2606\u2606\u2606\u2606\u2606' });
-  stats.appendChild(starsEl);
-  stats.appendChild(el('span', { text: i18n.t('yourBest') + ': 0' }));
-  info.appendChild(stats);
-  const eq = el('div', { class: 'cc-eq' });
-  for (let i = 0; i < 4; i++) eq.appendChild(el('span'));
-  info.appendChild(eq);
-  ccTop.appendChild(info);
-  cc.appendChild(ccTop);
+  const acc = progress.getAccount() || {};
+  const playerName = acc.name || i18n.t('defaultPlayerName');
+  const li = progress.getLevelInfo();
 
-  // cover: tap = preview, swipe = change featured, long-press = quick actions
-  cover.addEventListener('click', async () => {
-    const ok = await library.previewSong(song);
-    if (ok) showToast(i18n.t('preview'));
+  // ---- player: big avatar with crown and blue ring, real online status ----
+  const player = el('div', { class: 'home-player' });
+  player.style.setProperty('--i', '0');
+  const avatarWrap = el('button', {
+    type: 'button', class: 'hp-avatar-wrap' + (isOnline() ? ' is-online' : ''),
+    title: i18n.t('viewProfile'), 'aria-label': i18n.t('viewProfile'),
+    onClick: () => openProfileCard()
   });
-  cover.addEventListener('contextmenu', (e) => e.preventDefault());
+  avatarWrap.appendChild(el('span', { class: 'hp-crown', html: CROWN_SVG, 'aria-hidden': 'true' }));
+  const avatar = el('span', { class: 'hp-avatar' });
+  avatar.appendChild(avatarImg(acc));
+  avatarWrap.appendChild(avatar);
+  avatarWrap.appendChild(el('span', { class: 'hp-level', text: 'L' + li.level }));
+  avatarWrap.appendChild(el('span', { class: 'hp-online-dot', 'aria-hidden': 'true' }));
+  player.appendChild(avatarWrap);
+  player.appendChild(el('span', { class: 'hp-name', text: playerName }));
+  const pStatus = el('span', { class: 'hp-status' + (isOnline() ? ' is-online' : ' is-offline') });
+  pStatus.appendChild(el('span', { class: 'hp-dot', 'aria-hidden': 'true' }));
+  pStatus.appendChild(el('span', { class: 'hp-status-label', text: i18n.t(isOnline() ? 'online' : 'offline') }));
+  player.appendChild(pStatus);
+  home.appendChild(player);
+
+  // ---- song card: title, verified mark, favourite, artist and BPM, stars, best score ----
+  const cc = el('div', { class: 'center-card icard' });
+  cc.style.setProperty('--i', '1');
+  // spinning record (decorative)
+  cc.appendChild(el('span', { class: 'cc-record', 'aria-hidden': 'true' }));
+  const favBtn = el('button', {
+    type: 'button', class: 'cc-fav' + (song.favorite ? ' on' : ''),
+    'aria-label': i18n.t(song.favorite ? 'removeFavorite' : 'addFavorite'),
+    'aria-pressed': song.favorite ? 'true' : 'false',
+    html: ICONS.heart,
+    onClick: async (e) => {
+      e.stopPropagation();
+      const fav = await library.toggleFavorite(song);
+      favBtn.classList.toggle('on', !!fav);
+      favBtn.setAttribute('aria-pressed', fav ? 'true' : 'false');
+      favBtn.setAttribute('aria-label', i18n.t(fav ? 'removeFavorite' : 'addFavorite'));
+      showToast(i18n.t(fav ? 'addedToFavorites' : 'removedFromFavorites'));
+    }
+  });
+  cc.appendChild(favBtn);
+  const titleRow = el('div', { class: 'cc-title-row' });
+  titleRow.appendChild(el('div', { class: 'cc-title', text: song.title }));
+  if (song.verified === true) {
+    titleRow.appendChild(el('span', { class: 'cc-verified', title: i18n.t('verified'), 'aria-label': i18n.t('verified'), text: '✓' }));
+  }
+  cc.appendChild(titleRow);
+  cc.appendChild(el('div', { class: 'cc-artist', text: song.artist + (song.bpm ? '  •  ' + Math.round(song.bpm) + ' BPM' : '') }));
+
+  const stats = el('div', { class: 'cc-stats' });
+  const starsEl = el('span', { class: 'cc-stars', text: '☆☆☆☆☆', 'aria-hidden': 'true' });
+  stats.appendChild(starsEl);
+  stats.appendChild(el('span', { class: 'cc-div', 'aria-hidden': 'true' }));
+  const bestEl = el('span', { class: 'cc-best', text: i18n.t('bestScore') + ': 0' });
+  stats.appendChild(bestEl);
+  cc.appendChild(stats);
+
+  // real local rating: the player rates the song, saved per song
+  const ratingRow = el('div', { class: 'cc-rating' });
+  ratingRow.appendChild(el('span', { class: 'cc-rating-label', text: i18n.t('yourRating') + ':' }));
+  const ratingStars = [];
+  const paintRating = () => {
+    const r = progress.getSongRating(song.id);
+    ratingStars.forEach((b, i) => {
+      b.textContent = i < r ? '★' : '☆';
+      b.classList.toggle('on', i < r);
+      b.setAttribute('aria-pressed', i < r ? 'true' : 'false');
+    });
+  };
+  for (let i = 1; i <= 5; i++) {
+    const starBtn = el('button', {
+      type: 'button', class: 'cc-star', text: '☆', 'aria-label': i18n.t('rateSong', { n: i }),
+      onClick: () => { progress.setSongRating(song.id, i); paintRating(); }
+    });
+    ratingStars.push(starBtn);
+    ratingRow.appendChild(starBtn);
+  }
+  paintRating();
+  cc.appendChild(ratingRow);
+  cc.appendChild(el('span', { class: 'cc-waves', 'aria-hidden': 'true' }));
+
+  // swipe the card to change the featured song
   (function swipe(el2) {
     let sx = 0, sy = 0, active = false;
     el2.addEventListener('pointerdown', (e) => { sx = e.clientX; sy = e.clientY; active = true; });
@@ -593,59 +811,27 @@ function buildMain() {
       }
     });
   })(cc);
-
-  const controls = el('div', { class: 'cc-controls' });
-  const cont = el('button', { class: 'btn small', text: '\u21BB ' + i18n.t('continue'), onClick: () => startSelected(song) });
-  controls.appendChild(cont);
-  const seg = el('div', { class: 'seg' });
-  [['lives', i18n.t('modeLives')], ['classic', i18n.t('modeClassic')]].forEach(([id, label]) => {
-    seg.appendChild(el('button', { class: settings.gameMode === id ? 'active' : '', text: label, onClick: () => { settings.gameMode = id; save(); buildMain(); } }));
-  });
-  controls.appendChild(seg);
-  cc.appendChild(controls);
-
-  const daily = el('div', { class: 'cc-daily' });
-  daily.appendChild(el('span', { text: '\uD83D\uDD25 ' + i18n.t('dailyChallenge') }));
-  const barWrap = el('span', { class: 'bar' });
-  const barFill = el('i');
-  barWrap.appendChild(barFill);
-  daily.appendChild(barWrap);
-  cc.appendChild(daily);
-  const dailyPct = Math.max(5, Math.min(100, Math.round((streak / 7) * 100)));
-  requestAnimationFrame(() => { barFill.style.width = dailyPct + '%'; });
-
-  const tips = ['goalThreeStar', 'practice', 'moodForYou'];
-  cc.appendChild(el('div', { class: 'cc-tip', text: i18n.t('tipPrefix') + ': ' + i18n.t(tips[progress.getLevelInfo().level % tips.length]) }));
-
-  const tangira = el('button', { class: 'tangira-btn', text: '\u25B6 ' + i18n.t('homeTangira'), onClick: () => startSelected(song) });
-  cc.appendChild(tangira);
   home.appendChild(cc);
 
-  // async: best stars/score for the cover song
+  // async: best stars and score for this song
   bestFor(song).then((b) => {
-    if (b) { starsEl.textContent = starsText(b.stars || 0); stats.lastChild.textContent = i18n.t('yourBest') + ': ' + b.score; }
+    if (b) { starsEl.textContent = starsText(b.stars || 0); bestEl.textContent = i18n.t('bestScore') + ': ' + b.score; }
   });
-  showQuickActionsFor(cover, song);
+  showQuickActionsFor(avatarWrap, song);
 
-  // ---- feature grid (2 x 3) ----
-  const grid = el('div', { class: 'home-grid' });
-  const lib = library.getLibrary();
-  grid.appendChild(createCard({ variant: 'home', icon: 'library', title: i18n.t('library'), subtitle: i18n.t('starsCollected', { n: 0 }), badge: String(lib.length), mood: 'ituje', index: 0, onClick: () => goLibrary() }));
-  grid.appendChild(createCard({ variant: 'home', icon: 'shop', title: i18n.t('shop'), subtitle: i18n.t('dailyReward'), mood: 'nezerewe', index: 1, onClick: () => goShop() }));
-  grid.appendChild(createCard({ variant: 'home', icon: 'trophy', title: i18n.t('leaderboard'), subtitle: li.rank, mood: 'nitonze', index: 2, onClick: () => goLeaderboard() }));
-  grid.appendChild(createCard({ variant: 'home', icon: 'reward', title: i18n.t('dailyReward'), subtitle: i18n.t('dailyChallenge'), badge: streak ? String(streak) : '', mood: 'imbaraga', index: 3, onClick: () => goDailyReward() }));
-  grid.appendChild(createCard({ variant: 'home', icon: 'achieve', title: i18n.t('achievements'), ring: { value: li.pct }, mood: 'nezerewe', index: 4, onClick: () => goAchievements() }));
-  grid.appendChild(createCard({ variant: 'home', icon: 'gear', title: i18n.t('settings'), subtitle: li.rank, mood: 'ituje', index: 5, onClick: () => { buildSettings(); showScreen('menu-settings'); } }));
-  home.appendChild(grid);
-
-  // ---- footer ----
-  const foot = el('div', { class: 'home-foot' });
-  foot.appendChild(el('span', { text: CONFIG.appName + ' v' + CONFIG.version }));
-  const footRight = el('div', { class: 'row' });
-  footRight.appendChild(el('button', { class: 'chip', text: i18n.t('more') + ' \u22EF', onClick: openMoreSheet }));
-  footRight.appendChild(el('button', { class: 'chip', text: i18n.t('credits'), onClick: openCreditsSheet }));
-  foot.appendChild(footRight);
-  home.appendChild(foot);
+  // ---- big blue Start button and hint ----
+  const tangira = el('button', { class: 'tangira-btn', onClick: () => startSelected(song) }, [
+    el('span', { class: 'tangira-ico', html: ICONS.play, 'aria-hidden': 'true' }),
+    el('span', { text: i18n.t('homeTangira') })
+  ]);
+  tangira.style.setProperty('--i', '2');
+  home.appendChild(tangira);
+  const hint = el('div', { class: 'home-hint' });
+  hint.style.setProperty('--i', '3');
+  hint.appendChild(eqBars(song.bpm));
+  hint.appendChild(el('span', { class: 'hh-ico', html: BULB_SVG, 'aria-hidden': 'true' }));
+  hint.appendChild(el('span', { text: i18n.t('homeHint') }));
+  home.appendChild(hint);
 
   dom.main.appendChild(home);
 }
@@ -667,10 +853,57 @@ function openMoreSheet() {
   const box = el('div', { class: 'sheet-box' });
   box.appendChild(el('div', { class: 'sheet-handle' }));
   box.appendChild(el('div', { class: 'sheet-title', text: i18n.t('more'), style: { marginBottom: '0.6rem' } }));
+
+  // real local player data: coins and streak
+  const ret = progress.getRetention ? (progress.getRetention() || {}) : {};
+  const streak = ret.streak || ret.currentStreak || 0;
+  const statsRow = el('div', { class: 'more-stats' });
+  statsRow.appendChild(el('span', { class: 'chip' }, ['◉ ' + progress.getCoins()]));
+  statsRow.appendChild(el('span', { class: 'chip' }, ['🔥 ' + streak]));
+  box.appendChild(statsRow);
+
+  const optRow = el('div', { class: 'more-row' });
+  const pm = progress.getMood();
+  optRow.appendChild(el('button', { class: 'btn small', onClick: () => { closeSheet(); openMoodSheet(); } }, [
+    el('span', { class: 'mood-dot', 'aria-hidden': 'true' }),
+    el('span', { text: pm ? i18n.t(moodLabelKey(pm)) : i18n.t('moodQuestion') })
+  ]));
+  optRow.appendChild(el('button', {
+    class: 'btn small',
+    text: (settings.musicVolume > 0 ? '🔊' : '🔇') + ' ' + i18n.t('musicVolume'),
+    onClick: (e) => {
+      settings.musicVolume = settings.musicVolume > 0 ? 0 : 0.8;
+      audio.setMusicVolume(settings.musicVolume);
+      e.currentTarget.textContent = (settings.musicVolume > 0 ? '🔊' : '🔇') + ' ' + i18n.t('musicVolume');
+      save();
+    }
+  }));
+  box.appendChild(optRow);
+
+  // game mode
+  const modeRow = el('div', { class: 'row between more-mode' });
+  modeRow.appendChild(el('span', { text: i18n.t('gameMode') }));
+  const seg = el('div', { class: 'seg' });
+  const modeBtns = [];
+  [['lives', i18n.t('modeLives')], ['classic', i18n.t('modeClassic')]].forEach(([id, label]) => {
+    const b = el('button', {
+      class: settings.gameMode === id ? 'active' : '', text: label,
+      onClick: () => {
+        settings.gameMode = id; save();
+        modeBtns.forEach((x) => x.classList.toggle('active', x === b));
+      }
+    });
+    modeBtns.push(b);
+    seg.appendChild(b);
+  });
+  modeRow.appendChild(seg);
+  box.appendChild(modeRow);
+
   const grid = el('div', { class: 'more-grid' });
   const mk = (label, fn) => el('button', { class: 'btn', text: label, onClick: () => { closeSheet(); fn(); } });
+  grid.appendChild(mk(i18n.t('achievements'), () => goAchievements()));
   grid.appendChild(mk(i18n.t('editor'), () => { callbacks.openEditorPicker && callbacks.openEditorPicker(); }));
-  grid.appendChild(mk(i18n.t('import'), () => showScreen('menu-import')));
+  grid.appendChild(mk(i18n.t('import'), () => goImport()));
   grid.appendChild(mk(i18n.t('roadmap'), () => { buildRoadmap(); showScreen('menu-roadmap'); }));
   grid.appendChild(mk(i18n.t('howToPlay'), () => showScreen('menu-howtoplay')));
   grid.appendChild(mk(i18n.t('artistPartner'), () => { buildArtist(); showScreen('menu-artist'); }));
@@ -679,6 +912,7 @@ function openMoreSheet() {
   grid.appendChild(mk(i18n.t('favorites'), () => { filter.tab = 'favorites'; showScreen('menu-library'); refreshLibrary(); }));
   grid.appendChild(mk(i18n.t('stats'), () => goStats()));
   grid.appendChild(mk(i18n.t('privacyPolicy'), () => { buildPrivacy(); showScreen('menu-privacy'); }));
+  grid.appendChild(mk(i18n.t('credits'), openCreditsSheet));
   box.appendChild(grid);
   openSheet(box);
 }
@@ -701,85 +935,140 @@ const LIB_TABS = [
   ['other', 'tabOther'],
   ['favorites', 'tabFavorites']
 ];
+const DIFF_KEYS = ['easy', 'normal', 'hard', 'expert'];
 
 function tabSongs(tab) {
-  if (tab === 'featuredArtists') {
-    const lib = library.getLibrary();
-    return lib.filter((s) => !!artists.getArtistCard(s.artist));
-  }
-  return library.filterSongs({ tab, genre: filter.genre, query: filter.query });
+  const base = library.filterSongs({ tab: tab === 'featuredArtists' ? 'all' : tab, genre: filter.genre, query: filter.query });
+  if (tab === 'featuredArtists') return base.filter((s) => !!artists.getArtistCard(s.artist));
+  return base;
+}
+
+// Library tab buttons are built once; refresh their counts + active state every
+// time the song list is re-rendered (search, genre, favourites, late library load).
+let libTabEls = [];
+
+function updateLibTabCounts() {
+  libTabEls.forEach(({ id, button, cnt }) => {
+    cnt.textContent = String(tabSongs(id).length);
+    const active = filter.tab === id;
+    button.classList.toggle('active', active);
+    button.setAttribute('aria-selected', active ? 'true' : 'false');
+  });
+}
+
+function libIcon(name, cls) {
+  return el('span', { class: 'lib-ico ' + (cls || ''), html: LIB_ICO[name] || '', 'aria-hidden': 'true' });
+}
+
+// Player block used by the Library header and the Profile screen (real account,
+// level and online status; the same markup and look as the Home page).
+function playerBlock() {
+  const acc = progress.getAccount() || {};
+  const playerName = acc.name || i18n.t('defaultPlayerName');
+  const li = progress.getLevelInfo();
+  const online = isOnline();
+  const player = el('div', { class: 'home-player' });
+  const avatarWrap = el('button', {
+    type: 'button', class: 'hp-avatar-wrap' + (online ? ' is-online' : ' is-offline'),
+    title: i18n.t('viewProfile'), 'aria-label': i18n.t('viewProfile'),
+    onClick: () => openProfileCard()
+  });
+  avatarWrap.appendChild(el('span', { class: 'hp-crown', html: CROWN_SVG, 'aria-hidden': 'true' }));
+  const avatar = el('span', { class: 'hp-avatar' });
+  avatar.appendChild(avatarImg(acc));
+  avatarWrap.appendChild(avatar);
+  avatarWrap.appendChild(el('span', { class: 'hp-level', text: 'L' + li.level }));
+  avatarWrap.appendChild(el('span', { class: 'hp-online-dot', 'aria-hidden': 'true' }));
+  player.appendChild(avatarWrap);
+  player.appendChild(el('span', { class: 'hp-name', text: playerName }));
+  const status = el('span', { class: 'hp-status' + (online ? ' is-online' : ' is-offline') });
+  status.appendChild(el('span', { class: 'hp-dot', 'aria-hidden': 'true' }));
+  status.appendChild(el('span', { class: 'hp-status-label', text: i18n.t(online ? 'online' : 'offline') }));
+  player.appendChild(status);
+  return player;
 }
 
 function buildLibrary() {
   clear(dom.library);
-  const wrap = el('div', { class: 'isomero' });
+  const wrap = el('div', { class: 'isomero lib' });
 
-  const head = el('div', { class: 'isomero-head' });
-  head.appendChild(el('button', { class: 'btn small', text: '\u2190', title: i18n.t('back'), onClick: () => { library.stopPreview(); showScreen('menu-main'); } }));
-  head.appendChild(el('h2', { text: i18n.t('library') }));
-  head.appendChild(el('span', { class: 'grow' }));
-  const moodName = progress.getMood();
-  head.appendChild(el('button', { class: 'mood-chip', onClick: () => openMoodSheet() }, [
-    el('span', { class: 'mood-dot' }),
-    el('span', { text: moodName ? i18n.t(moodLabelKey(moodName)) : i18n.t('moodQuestion') })
-  ]));
-  wrap.appendChild(head);
+  // floating blue music notes behind the profile (decorative)
+  const notes = el('div', { class: 'lib-notes', 'aria-hidden': 'true' });
+  ['\u266A', '\u266B', '\u266A', '\u266B'].forEach((ch, i) => notes.appendChild(el('span', { class: 'lib-note n' + i, text: ch })));
+  wrap.appendChild(notes);
 
-  const searchRow = el('div', { class: 'isomero-searchrow' });
-  searchRow.appendChild(el('input', {
-    type: 'search', placeholder: i18n.t('search'), value: filter.query,
-    onInput: (e) => { filter.query = e.target.value; renderSongGrid(); }
+  // profile: avatar with ring, crown, level pill, status dot, name, Online pill
+  const profile = el('section', { class: 'lib-profile', 'aria-label': i18n.t('defaultPlayerName') });
+  profile.appendChild(playerBlock());
+  wrap.appendChild(profile);
+
+  const panel = el('section', { class: 'lib-panel' });
+
+  // head row: round note icon, Library title, search, All Genres, Sort
+  const head = el('div', { class: 'isomero-head lib-head' });
+  head.appendChild(el('span', { class: 'lib-head-ico', html: LIB_ICO.note, 'aria-hidden': 'true' }));
+  head.appendChild(el('h2', { class: 'lib-title', text: i18n.t('library') }));
+
+  const searchRow = el('div', { class: 'isomero-searchrow lib-searchrow' });
+  const searchWrap = el('label', { class: 'lib-search' });
+  searchWrap.appendChild(libIcon('search', 'lib-search-ico'));
+  searchWrap.appendChild(el('input', {
+    type: 'search', class: 'lib-search-input', placeholder: i18n.t('search'), value: filter.query,
+    'aria-label': i18n.t('search'),
+    onInput: (e) => { filter.query = e.target.value; if (dom.libScroll) dom.libScroll.scrollTop = 0; renderSongGrid(); }
   }));
-  const genreSel = el('select', { onChange: (e) => { filter.genre = e.target.value; renderSongGrid(); } });
+  searchRow.appendChild(searchWrap);
+
+  const genreWrap = el('label', { class: 'lib-select lib-genre' });
+  genreWrap.appendChild(libIcon('grid', 'lib-select-ico'));
+  const genreSel = el('select', { 'aria-label': i18n.t('allGenres'), onChange: (e) => { filter.genre = e.target.value; if (dom.libScroll) dom.libScroll.scrollTop = 0; renderSongGrid(); } });
   genreSel.appendChild(el('option', { value: 'all', text: i18n.t('allGenres') }));
   library.GENRES.forEach((g) => { const o = el('option', { value: g, text: g }); if (filter.genre === g) o.selected = true; genreSel.appendChild(o); });
-  searchRow.appendChild(genreSel);
-  const sortSel = el('select', { onChange: (e) => { filter.sort = e.target.value; renderSongGrid(); } });
+  genreWrap.appendChild(genreSel);
+  searchRow.appendChild(genreWrap);
+
+  const sortWrap = el('label', { class: 'lib-select lib-sort' });
+  sortWrap.appendChild(libIcon('sort', 'lib-select-ico'));
+  const sortSel = el('select', { 'aria-label': i18n.t('sortBy'), onChange: (e) => { filter.sort = e.target.value; if (dom.libScroll) dom.libScroll.scrollTop = 0; renderSongGrid(); } });
   [['default', i18n.t('sortBy')], ['title', i18n.t('sortTitle')], ['bpm', i18n.t('sortBpm')], ['new', i18n.t('sortNew')], ['energy', i18n.t('energy')]].forEach(([v, l]) => {
     const o = el('option', { value: v, text: l }); if (filter.sort === v) o.selected = true; sortSel.appendChild(o);
   });
-  searchRow.appendChild(sortSel);
-  wrap.appendChild(searchRow);
+  sortWrap.appendChild(sortSel);
+  searchRow.appendChild(sortWrap);
+  head.appendChild(searchRow);
+  panel.appendChild(head);
 
-  // tabs with animated underline + counts
-  const tabs = el('div', { class: 'isomero-tabs' });
+  // compact pill tabs with live counts; only this row scrolls sideways
+  const tabs = el('div', { class: 'isomero-tabs lib-tabs', role: 'tablist', 'aria-label': i18n.t('library') });
+  libTabEls = [];
   LIB_TABS.forEach(([id, key]) => {
-    const count = tabSongs(id).length;
-    const t = el('button', { class: 'isomero-tab' + (filter.tab === id ? ' active' : ''), onClick: () => { filter.tab = id; buildLibrary(); } });
-    t.appendChild(el('span', { text: i18n.t(key) }));
-    t.appendChild(el('span', { class: 'cnt', text: String(count) }));
+    const t = el('button', {
+      type: 'button', role: 'tab', class: 'isomero-tab lib-tab' + (filter.tab === id ? ' active' : ''),
+      'aria-selected': filter.tab === id ? 'true' : 'false',
+      onClick: () => { filter.tab = id; if (dom.libScroll) dom.libScroll.scrollTop = 0; renderSongGrid(); }
+    });
+    t.appendChild(el('span', { class: 'lib-tab-label', text: i18n.t(key) }));
+    const cnt = el('span', { class: 'cnt', text: String(tabSongs(id).length) });
+    t.appendChild(cnt);
+    libTabEls.push({ id, button: t, cnt });
     tabs.appendChild(t);
   });
-  wrap.appendChild(tabs);
+  panel.appendChild(tabs);
 
-  // "Made for your mood" row
-  const featured = el('div', { class: 'featured-row' });
-  featured.appendChild(el('span', { style: { alignSelf: 'center', fontSize: 'var(--fs-caption)', color: 'var(--ink-dim)', writingMode: 'vertical-rl', transform: 'rotate(180deg)' }, text: i18n.t('moodForYou') }));
-  wrap.appendChild(featured);
-  const profile = recommendProfile(progress.getMood());
-  const rec = recommendSongs(profile, 6);
-  rec.forEach((s) => {
-    const c = el('button', { class: 'featured-card song-card icard', onClick: () => { selectSong(s); } });
-    const cov = el('div', { class: 'fc-cover', style: { background: coverGrad(s.title) }, text: (s.title || '?').charAt(0).toUpperCase() });
-    c.appendChild(cov);
-    const body = el('div', { class: 'fc-body' });
-    body.appendChild(el('div', { class: 'fc-t', text: s.title }));
-    body.appendChild(el('div', { class: 'fc-a', text: s.artist }));
-    c.appendChild(body);
-    featured.appendChild(c);
-  });
-
-  const scroll = el('div', { class: 'isomero-scroll' });
-  dom.songGrid = el('div', { class: 'isomero-grid' });
+  // song rows scroll inside the white panel
+  const scroll = el('div', { class: 'isomero-scroll lib-scroll' });
+  dom.songGrid = el('div', { class: 'isomero-grid lib-list' });
   scroll.appendChild(dom.songGrid);
-  wrap.appendChild(scroll);
+  dom.libScroll = scroll;
+  panel.appendChild(scroll);
 
-  dom.detailBar = el('div', { class: 'isomero-bar' });
+  // selected-song controls sit below the panel, on the blue waves
+  dom.detailBar = el('div', { class: 'isomero-bar lib-controls' });
+
+  wrap.appendChild(panel);
   wrap.appendChild(dom.detailBar);
-
   dom.library.appendChild(wrap);
   renderSongGrid();
-  renderDetailBar(selectedSong);
 }
 
 function energyLevel(bpm) {
@@ -841,71 +1130,127 @@ function applySort(arr, sort, profile) {
   return a;
 }
 
+function buildSongRow(song, i) {
+  const unlocked = progress.isSongUnlocked(song);
+  const selected = !!(selectedSong && selectedSong.id === song.id);
+  const row = el('div', {
+    class: 'lib-row' + (selected ? ' selected' : '') + (unlocked ? '' : ' locked'),
+    role: 'button', tabindex: '0',
+    'aria-pressed': selected ? 'true' : 'false',
+    'aria-label': song.title + ' \u2014 ' + song.artist,
+    dataset: { songId: song.id }
+  });
+  row.style.setProperty('--i', String(i));
+
+  // rounded artwork (real cover image when the song has one)
+  const art = el('div', { class: 'lib-art', style: { background: coverGrad(song.title) } });
+  if (song.cover) art.appendChild(el('img', { src: song.cover, alt: '' }));
+  else art.appendChild(el('span', { class: 'lib-art-letter', text: (song.title || '?').trim().charAt(0).toUpperCase() }));
+  if (song.isRwandan) art.appendChild(el('span', { class: 'lib-art-rw', text: 'RW' }));
+  if (!unlocked) art.appendChild(el('span', { class: 'lib-art-lock', text: '\u25C9 ' + (song.unlockPrice || 0) }));
+  row.appendChild(art);
+
+  // title + artist
+  const info = el('div', { class: 'lib-info' });
+  info.appendChild(el('div', { class: 'lib-row-title', text: song.title }));
+  info.appendChild(el('div', { class: 'lib-row-artist', text: song.artist }));
+  row.appendChild(info);
+
+  // BPM with note icon
+  const bpm = el('div', { class: 'lib-bpm', title: i18n.t('bpm') });
+  bpm.appendChild(libIcon('note', 'lib-bpm-ico'));
+  bpm.appendChild(el('span', { class: 'lib-bpm-val', text: (song.bpm ? Math.round(song.bpm) : '--') + ' BPM' }));
+  row.appendChild(bpm);
+
+  // 5-star player rating (saved per song, real data)
+  const stars = el('div', { class: 'lib-stars', role: 'group', 'aria-label': i18n.t('yourRating') });
+  const starBtns = [];
+  const paint = () => {
+    const r = progress.getSongRating(song.id);
+    starBtns.forEach((b, idx) => {
+      const on = idx < r;
+      b.textContent = on ? '\u2605' : '\u2606';
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+  };
+  for (let n = 1; n <= 5; n++) {
+    const star = el('button', {
+      type: 'button', class: 'lib-star', text: '\u2606',
+      'aria-label': i18n.t('rateSong', { n }),
+      onClick: (e) => { e.stopPropagation(); progress.setSongRating(song.id, n); paint(); }
+    });
+    starBtns.push(star);
+    stars.appendChild(star);
+  }
+  paint();
+  row.appendChild(stars);
+
+  // round heart button (favourites)
+  const heart = el('button', {
+    type: 'button', class: 'lib-heart' + (song.favorite ? ' on' : ''), html: LIB_ICO.heart,
+    'aria-label': i18n.t(song.favorite ? 'removeFavorite' : 'addFavorite'),
+    'aria-pressed': song.favorite ? 'true' : 'false',
+    onClick: async (e) => {
+      e.stopPropagation();
+      const fav = await library.toggleFavorite(song);
+      heart.classList.toggle('on', !!fav);
+      heart.setAttribute('aria-pressed', fav ? 'true' : 'false');
+      heart.setAttribute('aria-label', i18n.t(fav ? 'removeFavorite' : 'addFavorite'));
+      if (fav) pop(heart, 'pop', 400);
+      updateLibTabCounts();
+    }
+  });
+  row.appendChild(heart);
+
+  // glossy blue Play pill: selects the song and starts it with the chosen difficulty
+  const play = el('button', {
+    type: 'button', class: 'lib-play',
+    'aria-label': (unlocked ? i18n.t('play') : i18n.t('unlock')) + ': ' + song.title,
+    onClick: (e) => {
+      e.stopPropagation();
+      if (!unlocked) { tryUnlockSong(song); return; }
+      selectSong(song);
+      startSelected(song);
+    }
+  }, [
+    libIcon('play', 'lib-play-ico'),
+    el('span', { class: 'lib-play-txt', text: unlocked ? i18n.t('play') : i18n.t('unlock') })
+  ]);
+  row.appendChild(play);
+
+  const activate = () => {
+    if (row.classList.contains('lp-fired')) { row.classList.remove('lp-fired'); return; }
+    if (!unlocked) { tryUnlockSong(song); return; }
+    selectSong(song);
+  };
+  row.addEventListener('click', (e) => { if (e.target.closest('button')) return; activate(); });
+  row.addEventListener('keydown', (e) => {
+    if (e.target !== row) return;
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); activate(); }
+  });
+  attachCardQuickActions(row, song);
+  return row;
+}
+
 function renderSongGrid() {
   if (!dom.songGrid) return;
+  updateLibTabCounts();
   clear(dom.songGrid);
   const profile = recommendProfile(progress.getMood());
   let songs = tabSongs(filter.tab);
   songs = applySort(songs, filter.sort, profile);
+
+  // Keep the selected song visible. If it is filtered out, select the first row.
+  selectedSong = selectedSong ? (songs.find((s) => s.id === selectedSong.id) || songs[0] || null) : (songs[0] || null);
+
   if (!songs.length) {
-    dom.songGrid.appendChild(stateView('empty', 'stateEmptyTitle', 'noSongs', { labelKey: 'navImport', onClick: () => goImport() }));
+    dom.songGrid.appendChild(stateView('empty', 'stateEmptyTitle', 'noSongs', { labelKey: 'import', onClick: () => goImport() }));
+    renderDetailBar(null);
     return;
   }
-  songs.forEach((song, i) => {
-    const unlocked = progress.isSongUnlocked(song);
-    const card = el('button', { type: 'button', class: 'scard song-card', style: { '--i': String(i), '--song': coverColor(song.title) } });
-    if (selectedSong && selectedSong.id === song.id) card.classList.add('selected');
-
-    const cov = el('div', { class: 'scard-cover', style: { background: coverGrad(song.title) } });
-    cov.appendChild(el('div', { class: 'imigongo' }));
-    cov.appendChild(el('div', { class: 'genre-ico', text: genreIcon(song.genre) }));
-    card.appendChild(cov);
-
-    if (song.isRwandan) card.appendChild(el('div', { class: 'rw-ribbon', text: 'RW' }));
-    if (artists.getArtistCard(song.artist)) card.appendChild(el('div', { class: 'utegereje-chip', text: '\u2713 ' + i18n.t('ifiteChip') }));
-
-    const heart = el('button', { class: 'heart-btn' + (song.favorite ? ' on' : ''), text: song.favorite ? '\u2665' : '\u2661', title: i18n.t('favorite'), onClick: async (e) => {
-      e.stopPropagation();
-      await library.toggleFavorite(song);
-      heart.classList.toggle('on', song.favorite);
-      heart.textContent = song.favorite ? '\u2665' : '\u2661';
-      if (song.favorite) { heart.classList.add('on'); pop(heart, 'pop', 400); }
-    } });
-    card.appendChild(heart);
-
-    if (!unlocked) card.appendChild(el('div', { class: 'lock-overlay', text: '\u25C9 ' + (song.unlockPrice || 0) }));
-
-    const inRange = (song.bpm || 0) >= profile.minBpm && (song.bpm || 0) <= profile.maxBpm;
-    if (inRange) card.appendChild(el('div', { class: 'mood-match', text: i18n.t('moodMatch') }));
-
-    const body = el('div', { class: 'scard-body' });
-    body.appendChild(el('div', { class: 'scard-t', text: song.title }));
-    body.appendChild(el('div', { class: 'scard-a', text: song.artist }));
-    const meta = el('div', { class: 'scard-meta' });
-    meta.appendChild(el('span', { class: 'bpm-chip', text: (song.bpm ? Math.round(song.bpm) : '--') + ' BPM' }));
-    const eb = el('span', { class: 'energy-bar' });
-    const e = energyLevel(song.bpm);
-    // emotion by song energy: calm / focused / energetic
-    const songMood = e >= 3 ? 'imbaraga' : (e <= 1 ? 'ituje' : 'nitonze');
-    card.dataset.mood = songMood;
-    const moodCol = getMoodColor(songMood);
-    if (moodCol) card.style.setProperty('--icard-mood', moodCol);
-    for (let k = 0; k < 3; k++) eb.appendChild(el('i', { class: k < e ? 'on' : '' }));
-    meta.appendChild(eb);
-    const dd = el('span', { class: 'diff-dots' });
-    ['e', 'h', 'n', 'z'].forEach((c) => dd.appendChild(el('i', { class: c + ' off' })));
-    meta.appendChild(dd);
-    body.appendChild(meta);
-    const slots = el('div', { class: 'star-slots', text: '\u2606\u2606\u2606\u2606\u2606' });
-    body.appendChild(slots);
-    card.appendChild(body);
-
-    card.addEventListener('click', () => { if (!unlocked) { tryUnlockSong(song); return; } selectSong(song); });
-    attachCardQuickActions(card, song);
-
-    dom.songGrid.appendChild(card);
-    bestFor(song).then((b) => { if (b) slots.textContent = starsText(b.stars || 0); });
-  });
+  songs.forEach((song, i) => dom.songGrid.appendChild(buildSongRow(song, i)));
+  renderDetailBar(selectedSong);
 }
 
 function attachCardQuickActions(card, song) {
@@ -915,6 +1260,7 @@ function attachCardQuickActions(card, song) {
     lp = setTimeout(() => openQuickActions(card, [
       { label: '\u270E ' + i18n.t('openInEditor'), onClick: () => { if (callbacks.openEditor) callbacks.openEditor(song); } },
       { label: '\uD83D\uDD0D ' + i18n.t('analyze'), onClick: () => analyzeSong(song) },
+      { label: '\u2699 ' + i18n.t('timingEdit'), onClick: () => goImport(song) },
       { label: song.isRwandan ? '\uD83C\uDF0D ' + i18n.t('untagRwanda') : '\uD83C\uDF0D ' + i18n.t('tagRwanda'), onClick: async () => { await library.setRwandan(song, !song.isRwandan); renderSongGrid(); } },
       { label: '\u21AA ' + i18n.t('share'), onClick: () => shareSong(song) }
     ]), 500);
@@ -931,7 +1277,6 @@ function selectSong(song) {
   library.stopPreview();
   selectedSong = song;
   renderSongGrid();
-  renderDetailBar(song);
   library.previewSong(song).catch(() => {});
   setTimeout(() => library.stopPreview(), 10000);
 }
@@ -940,56 +1285,99 @@ function renderDetailBar(song) {
   if (!dom.detailBar) return;
   clear(dom.detailBar);
   if (!song) {
-    dom.detailBar.appendChild(el('div', { class: 'bar-song' }, [
-      el('div', { class: 't', text: i18n.t('selectSongHint') }),
-      el('div', { class: 's', text: i18n.t('moodForYou') + ': ' + i18n.t(moodLabelKey(progress.getMood() || 'nitonze')) })
-    ]));
+    dom.detailBar.appendChild(el('div', { class: 'lib-controls-empty', text: i18n.t('selectSongHint') }));
     return;
   }
   dom.detailBar.style.setProperty('--song', coverColor(song.title));
-  const info = el('div', { class: 'bar-song' });
-  info.appendChild(el('div', { class: 't', text: song.title }));
-  info.appendChild(el('div', { class: 's', text: song.artist + (song.bpm ? '  \u2022  ' + Math.round(song.bpm) + ' BPM' : '') }));
-  dom.detailBar.appendChild(info);
-
-  const diffs = ['easy', 'normal', 'hard', 'expert'];
+  const unlocked = progress.isSongUnlocked(song);
   if (!settings.difficulty) settings.difficulty = 'normal';
-  const seg = el('div', { class: 'seg' });
-  const expertBtn = el('button', {
-    class: settings.difficulty === 'expert' ? 'active' : '',
-    text: i18n.t('expert') + ' \uD83D\uDD12',
-    onClick: () => { settings.difficulty = 'expert'; save(); renderDetailBar(song); }
-  });
-  diffs.forEach((d) => {
-    if (d === 'expert') { seg.appendChild(expertBtn); return; }
-    seg.appendChild(el('button', { class: settings.difficulty === d ? 'active' : '', text: i18n.t(d), onClick: () => { settings.difficulty = d; save(); renderDetailBar(song); } }));
-  });
-  dom.detailBar.appendChild(seg);
-  expertUnlocked(song).then((ok) => { if (ok) { expertBtn.textContent = i18n.t('expert'); expertBtn.style.color = C.hexc084fc; } });
 
-  if (progress.isSongUnlocked(song)) {
-    dom.detailBar.appendChild(el('button', { class: 'btn primary start-pulse', text: '\u25B6 ' + i18n.t('start'), onClick: () => startSelected(song) }));
+  // which song the controls below apply to
+  const now = el('div', { class: 'lib-now' });
+  now.appendChild(el('span', { class: 'lib-now-label', text: i18n.t('selectedSong') + ':' }));
+  now.appendChild(el('span', { class: 'lib-now-title', text: song.title }));
+  now.appendChild(el('span', { class: 'lib-now-bpm', text: song.bpm ? Math.round(song.bpm) + ' BPM' : '' }));
+  now.appendChild(eqBars(song.bpm));
+  dom.detailBar.appendChild(now);
+
+  // difficulty pills; the selected one is solid blue
+  const diffs = el('div', { class: 'lib-diffs', role: 'group', 'aria-label': i18n.t('difficulty') });
+  const diffBtns = {};
+  DIFF_KEYS.forEach((d) => {
+    const on = settings.difficulty === d;
+    const b = el('button', {
+      type: 'button', class: 'lib-diff lib-diff-' + d + (on ? ' active' : ''),
+      'aria-pressed': on ? 'true' : 'false',
+      onClick: () => {
+        settings.difficulty = d; save();
+        DIFF_KEYS.forEach((k) => {
+          const sel = k === d;
+          diffBtns[k].classList.toggle('active', sel);
+          diffBtns[k].setAttribute('aria-pressed', sel ? 'true' : 'false');
+        });
+      }
+    }, [libIcon(d, 'lib-diff-ico'), el('span', { text: i18n.t(d) })]);
+    diffBtns[d] = b;
+    diffs.appendChild(b);
+  });
+  dom.detailBar.appendChild(diffs);
+  expertUnlocked(song).then((ok) => { if (ok && diffBtns.expert) diffBtns.expert.classList.add('is-unlocked'); });
+
+  // actions: Start (or Unlock), Preview, Practice
+  const actions = el('div', { class: 'lib-actions' });
+  if (unlocked) {
+    actions.appendChild(el('button', { type: 'button', class: 'lib-start', onClick: () => startSelected(song) }, [
+      libIcon('play', 'lib-start-ico'), el('span', { text: i18n.t('start') })
+    ]));
   } else {
-    dom.detailBar.appendChild(el('button', { class: 'btn primary', text: '\u25C9 ' + i18n.t('unlock') + ' (' + (song.unlockPrice || 0) + ')', onClick: () => tryUnlockSong(song) }));
+    actions.appendChild(el('button', { type: 'button', class: 'lib-start lib-start-lock', onClick: () => tryUnlockSong(song) }, [
+      el('span', { text: '\u25C9 ' + i18n.t('unlock') + ' (' + (song.unlockPrice || 0) + ')' })
+    ]));
   }
-
-  const pv = el('button', {
-    class: 'btn small', text: '\uD83C\uDFA7 ' + i18n.t('preview'),
-    onPointerdown: async () => { const ok = await library.previewSong(song); if (ok) pv.textContent = '\u25A0 ' + i18n.t('preview'); },
-    onPointerup: () => { library.stopPreview(); pv.textContent = '\uD83C\uDFA7 ' + i18n.t('preview'); },
-    onPointerleave: () => { library.stopPreview(); pv.textContent = '\uD83C\uDFA7 ' + i18n.t('preview'); }
+  const pv = el('button', { type: 'button', class: 'lib-act lib-preview', 'aria-pressed': 'false' }, [
+    libIcon('headphones', 'lib-act-ico'), el('span', { text: i18n.t('preview') })
+  ]);
+  const setPv = (on) => { pv.classList.toggle('on', on); pv.setAttribute('aria-pressed', on ? 'true' : 'false'); };
+  pv.addEventListener('click', async () => {
+    if (library.isPreviewing(song)) { library.stopPreview(); setPv(false); return; }
+    const ok = await library.previewSong(song);
+    setPv(!!ok);
+    if (ok) setTimeout(() => { if (!library.isPreviewing(song) && pv.isConnected) setPv(false); }, 10200);
   });
-  dom.detailBar.appendChild(pv);
-  dom.detailBar.appendChild(el('button', { class: 'btn small', text: '\uD83C\uDFB2 ' + i18n.t('practice'), onClick: () => { settings.noFail = true; save(); startSelected(song); } }));
-  dom.detailBar.appendChild(el('button', { class: 'btn small', text: '\u270E ' + i18n.t('openInEditor'), onClick: () => { if (callbacks.openEditor) callbacks.openEditor(song); } }));
-  dom.detailBar.appendChild(el('button', { class: 'btn small', text: '\uD83D\uDD0D ' + i18n.t('analyze'), title: i18n.t('autoChart'), onClick: () => analyzeSong(song) }));
+  actions.appendChild(pv);
+  actions.appendChild(el('button', { type: 'button', class: 'lib-act lib-practice', onClick: () => { settings.noFail = true; save(); startSelected(song); } }, [
+    libIcon('target', 'lib-act-ico'), el('span', { text: i18n.t('practice') })
+  ]));
+  dom.detailBar.appendChild(actions);
 
-  const goal = el('div', { class: 'goal-line' });
-  goal.appendChild(el('span', { text: i18n.t('goalThreeStar') }));
-  const best = el('b', { text: '\u2014 ' + i18n.t('yourBest') });
-  goal.appendChild(best);
-  dom.detailBar.appendChild(goal);
-  bestFor(song).then((b) => { if (b) best.textContent = b.grade + '  ' + b.score + '  ' + starsText(b.stars || 0); });
+  // tools: editor + auto-chart
+  const tools = el('div', { class: 'lib-tools' });
+  tools.appendChild(el('button', { type: 'button', class: 'lib-tool lib-editor', onClick: () => { if (callbacks.openEditor) callbacks.openEditor(song); } }, [
+    libIcon('pencil', 'lib-tool-ico'), el('span', { text: i18n.t('openInEditor') })
+  ]));
+  tools.appendChild(el('button', { type: 'button', class: 'lib-tool lib-analyze', title: i18n.t('autoChart'), onClick: () => analyzeSong(song) }, [
+    libIcon('chart', 'lib-tool-ico'), el('span', { text: i18n.t('analyze') })
+  ]));
+  dom.detailBar.appendChild(tools);
+
+  // footer row: 3-star goal + best score on the left, Share on the right
+  const foot = el('div', { class: 'lib-foot' });
+  const goal = el('div', { class: 'lib-goal' });
+  goal.appendChild(el('span', { class: 'lib-goal-star', text: '\u2605', 'aria-hidden': 'true' }));
+  goal.appendChild(el('span', { class: 'lib-goal-txt', text: i18n.t('goalThreeStar') }));
+  goal.appendChild(el('span', { class: 'lib-goal-sep', text: '\u2014', 'aria-hidden': 'true' }));
+  const bestWrap = el('span', { class: 'lib-goal-best' });
+  bestWrap.appendChild(document.createTextNode(i18n.t('yourBest') + ': '));
+  const bestScore = el('b', { text: '0' });
+  bestWrap.appendChild(bestScore);
+  goal.appendChild(bestWrap);
+  foot.appendChild(goal);
+  foot.appendChild(el('button', { type: 'button', class: 'lib-share', onClick: () => shareSong(song) }, [
+    libIcon('share', 'lib-share-ico'), el('span', { text: i18n.t('share') })
+  ]));
+  dom.detailBar.appendChild(foot);
+
+  bestFor(song).then((b) => { if (bestScore.isConnected) bestScore.textContent = String(b && b.score ? b.score : 0); });
 }
 
 async function analyzeSong(song) {
@@ -1002,7 +1390,7 @@ async function analyzeSong(song) {
     await library.saveCharts(song, res.charts);
     song.bpm = res.bpm; song.offset = res.offset;
     showToast(i18n.t('analyzeDone'));
-    renderDetailBar(song);
+    renderSongGrid();
   } else {
     showToast(i18n.t('noChart'));
   }
@@ -1028,7 +1416,8 @@ function playAll() {
 }
 
 /* ============ IMPORT ============ */
-function buildImport() {
+function buildImport(timingSong) {
+  if (timingSong !== undefined) importTimingSong = timingSong;
   clear(dom.import);
   const panel = el('div', { class: 'panel', style: { maxWidth: '560px' } });
   const header = el('div', { class: 'screen-header' });
@@ -1047,7 +1436,7 @@ function buildImport() {
   panel.appendChild(el('div', { class: 'notice', text: i18n.t('notice') }));
 
   const fileInput = el('input', {
-    type: 'file', id: 'imp-files', multiple: true, accept: 'audio/*',
+    type: 'file', id: 'imp-files', multiple: true, accept: 'audio/*,video/*',
     style: { display: 'none' }
   });
   fileInput.setAttribute('webkitdirectory', '');
@@ -1069,10 +1458,31 @@ function buildImport() {
   panel.appendChild(drop);
 
   panel.appendChild(el('button', {
-    class: 'btn primary import-cta',
+    class: 'btn import-cta',
     text: '\uD83D\uDCC1 ' + i18n.t('chooseFolder'),
     onClick: () => fileInput.click()
   }));
+
+  // Single audio or video upload: detect BPM and first beat, then let the
+  // player correct them. This input accepts one file (no folder attribute).
+  const singleInput = el('input', {
+    type: 'file', id: 'imp-file',
+    accept: 'audio/*,video/*,.mp3,.wav,.ogg,.m4a,.flac,.aac,.opus,.mp4,.m4v,.mov,.webm,.ogv',
+    style: { display: 'none' }
+  });
+  singleInput.addEventListener('change', async (e) => {
+    const f = e.target.files && e.target.files[0];
+    if (!f) return;
+    await doImport([f], rwCheck.checked, anCheck.checked);
+    singleInput.value = '';
+  });
+  panel.appendChild(singleInput);
+  panel.appendChild(el('button', {
+    type: 'button', id: 'imp-upload-one', class: 'btn primary import-cta',
+    text: '\u2B06 ' + i18n.t('uploadFile'),
+    onClick: () => singleInput.click()
+  }));
+  panel.appendChild(el('div', { class: 'muted upload-hint', text: i18n.t('uploadHint') }));
 
   const opts = el('div', { class: 'import-opts' });
   opts.appendChild(el('div', { class: 'import-opts-title', text: i18n.t('importOptsTitle') }));
@@ -1100,7 +1510,142 @@ function buildImport() {
   dom.importFailures = el('div', { class: 'fail-list', style: { marginTop: '0.8rem' } });
   panel.appendChild(dom.importFailures);
 
+  dom.importTiming = el('div', { class: 'timing-card', id: 'imp-timing', style: { display: 'none' } });
+  panel.appendChild(dom.importTiming);
+  if (importTimingSong) renderImportTiming(importTimingSong);
+
   dom.import.appendChild(panel);
+}
+
+// Show detected BPM + first beat for a song and let the player correct them.
+function renderImportTiming(song) {
+  const box = dom.importTiming;
+  if (!box) return;
+  // Each render gets a new token, so a late beat-time load for an old song is dropped.
+  const reqId = ++importTimingReq;
+  clear(box);
+  if (!song) { box.style.display = 'none'; return; }
+  box.style.display = 'block';
+  box.appendChild(el('div', { class: 'timing-title', text: i18n.t('timingTitle') }));
+  box.appendChild(el('div', { class: 'muted', text: i18n.t('editing') + ': ' + (song.title || '') + (song.artist ? ' \u2022 ' + song.artist : '') }));
+  const bpmVal = Number(song.bpm) > 0 ? Number(song.bpm) : null;
+  const msVal = Number.isFinite(Number(song.offset)) ? Math.round(Number(song.offset) * 1000) : null;
+  const detected = bpmVal !== null
+    ? el('div', { class: 'timing-detected', id: 'imp-timing-detected', text: i18n.t('timingDetected', { bpm: bpmVal.toFixed(1), ms: msVal == null ? '?' : msVal }) })
+    : el('div', { class: 'timing-detected warn', id: 'imp-timing-detected', text: i18n.t('timingNone') });
+  box.appendChild(detected);
+
+  const row = el('div', { class: 'timing-row' });
+  const bpmField = el('label', { class: 'field' });
+  bpmField.appendChild(el('span', { text: i18n.t('bpm') }));
+  const bpmIn = el('input', {
+    type: 'number', id: 'imp-timing-bpm', min: '1', max: '400', step: '0.01', placeholder: 'BPM',
+    value: bpmVal !== null ? String(+bpmVal.toFixed(2)) : ''
+  });
+  bpmField.appendChild(bpmIn);
+  row.appendChild(bpmField);
+  const offField = el('label', { class: 'field' });
+  offField.appendChild(el('span', { text: i18n.t('firstBeatMs') }));
+  const offIn = el('input', {
+    type: 'number', id: 'imp-timing-offset', step: '1', placeholder: 'ms',
+    value: msVal !== null ? String(msVal) : ''
+  });
+  offField.appendChild(offIn);
+  row.appendChild(offField);
+  box.appendChild(row);
+
+  // Every beat time is stored in the chart and can be corrected by hand.
+  const beatList = Array.isArray(song.beats)
+    ? song.beats
+    : (song.charts && song.charts.expert && Array.isArray(song.charts.expert.beats) ? song.charts.expert.beats : []);
+  const beatInfo = el('div', { class: 'muted timing-beats-info', id: 'imp-beats-info', text: i18n.t('beatsDetected', { n: beatList.length }) });
+  const beatsField = el('label', { class: 'field beats-field' });
+  beatsField.appendChild(el('span', { text: i18n.t('beatsLabel') }));
+  const beatsIn = el('textarea', { id: 'imp-beats', class: 'beats-edit', rows: '3', spellcheck: 'false', placeholder: '0.500, 1.000, 1.500' });
+  beatsIn.value = beatList.map((t) => (+t).toFixed(3)).join(', ');
+  // Demo and older imported songs keep their beat times on the chart; load them on demand.
+  if (!beatList.length) {
+    library.getSongCharts(song).then((charts) => {
+      if (reqId !== importTimingReq || !beatsIn.isConnected) return;
+      const anyChart = charts && (charts.normal || charts.easy || charts.hard || charts.expert);
+      const list = anyChart && Array.isArray(anyChart.beats) ? anyChart.beats : [];
+      if (!list.length || beatsIn.value.trim()) return;
+      beatsIn.value = list.map((t) => (+t).toFixed(3)).join(', ');
+      beatInfo.textContent = i18n.t('beatsDetected', { n: list.length });
+    }).catch(() => {});
+  }
+  beatsField.appendChild(beatsIn);
+  box.appendChild(beatsField);
+  box.appendChild(beatInfo);
+  box.appendChild(el('div', { class: 'muted timing-beats-hint', text: i18n.t('beatsHint') }));
+
+  const status = el('div', { class: 'muted timing-status', id: 'imp-timing-status', text: '' });
+  const saveBeatsBtn = el('button', {
+    type: 'button', class: 'btn', id: 'imp-beats-save', text: i18n.t('saveBeats'),
+    onClick: async () => {
+      const parts = String(beatsIn.value || '').split(/[\s,;]+/).filter(Boolean);
+      const times = parts.map((p) => Number(p));
+      const valid = times.length >= 2 && times.every((n) => Number.isFinite(n) && n >= 0)
+        && times.every((n, i) => i === 0 || n > times[i - 1]);
+      if (!valid) {
+        status.textContent = i18n.t('beatsInvalid');
+        showToast(i18n.t('beatsInvalid'));
+        return;
+      }
+      saveBeatsBtn.disabled = true;
+      try {
+        await library.setSongBeats(song, times);
+        await refreshLibrary();
+        const fresh = library.getSongById(song.id) || song;
+        importTimingSong = fresh;
+        beatInfo.textContent = i18n.t('beatsDetected', { n: times.length });
+        status.textContent = i18n.t('beatsSaved');
+        showToast(i18n.t('beatsSaved'));
+      } catch (err) {
+        status.textContent = i18n.t('beatsInvalid');
+        showToast(i18n.t('beatsInvalid'));
+      }
+      saveBeatsBtn.disabled = false;
+    }
+  });
+  box.appendChild(saveBeatsBtn);
+  const apply = el('button', {
+    type: 'button', class: 'btn primary', id: 'imp-timing-apply', text: i18n.t('timingApply'),
+    onClick: async () => {
+      const bpmNum = Number(bpmIn.value);
+      const offNum = Number(offIn.value);
+      if (!bpmIn.value.trim() || !offIn.value.trim() || !Number.isFinite(bpmNum) || bpmNum <= 0 || !Number.isFinite(offNum)) {
+        status.textContent = i18n.t('timingInvalid');
+        showToast(i18n.t('timingInvalid'));
+        return;
+      }
+      apply.disabled = true;
+      apply.textContent = i18n.t('analyzing');
+      status.textContent = '';
+      try {
+        await library.setSongTiming(song, bpmNum, offNum / 1000);
+        await refreshLibrary();
+        const fresh = library.getSongById(song.id) || song;
+        importTimingSong = fresh;
+        bpmIn.value = String(+Number(fresh.bpm).toFixed(2));
+        offIn.value = String(Math.round((Number(fresh.offset) || 0) * 1000));
+        const freshBeats = Array.isArray(fresh.beats) ? fresh.beats : [];
+        beatsIn.value = freshBeats.map((t) => (+t).toFixed(3)).join(', ');
+        beatInfo.textContent = i18n.t('beatsDetected', { n: freshBeats.length });
+        detected.textContent = i18n.t('timingDetected', { bpm: Number(fresh.bpm).toFixed(1), ms: Math.round((Number(fresh.offset) || 0) * 1000) });
+        detected.className = 'timing-detected';
+        status.textContent = i18n.t('timingApplied');
+        showToast(i18n.t('timingApplied'));
+      } catch (err) {
+        status.textContent = i18n.t('timingInvalid');
+        showToast(i18n.t('timingInvalid'));
+      }
+      apply.disabled = false;
+      apply.textContent = i18n.t('timingApply');
+    }
+  });
+  box.appendChild(apply);
+  box.appendChild(status);
 }
 
 async function doImport(files, tagRwandan, autoAnalyze) {
@@ -1126,6 +1671,20 @@ async function doImport(files, tagRwandan, autoAnalyze) {
   }
   await refreshLibrary();
   showToast(i18n.t('importDone'));
+  // Show detected BPM + first beat for the last added song so timing can be
+  // checked and corrected right away.
+  if (res.added.length) {
+    const added = res.added[res.added.length - 1];
+    const libSong = library.getSongById(added.id) || added;
+    importTimingSong = libSong;
+    if (dom.importTiming) {
+      renderImportTiming(libSong);
+      // Bring the detected BPM / first-beat panel into view right away.
+      const box = dom.importTiming;
+      requestAnimationFrame(() => { try { box.scrollIntoView({ block: 'center' }); } catch (e) {} });
+    }
+  }
+  return res;
 }
 
 /* ============ EDITOR SHELL ============ */
@@ -1133,7 +1692,7 @@ function buildEditorShell() {
   clear(dom.editor);
   const top = el('div', { class: 'ed-bar' });
   top.appendChild(el('button', { class: 'btn small', text: '\u2190 ' + i18n.t('back'), onClick: () => { editor.close(); showScreen('menu-library'); refreshLibrary(); } }));
-  dom.edTitle = el('span', { style: { fontWeight: '700' }, text: i18n.t('editor') });
+  dom.edTitle = el('span', { class: 'ed-title', style: { fontWeight: '700' }, text: i18n.t('editor') });
   top.appendChild(dom.edTitle);
   top.appendChild(el('div', { class: 'grow' }));
   dom.edInfo = el('span', { class: 'ed-info' });
@@ -1221,13 +1780,26 @@ function buildSettings() {
 
   const wrap = el('div', { class: 'col' });
 
-  // tile speed (1..5, default 2). Maps to travel time on the board.
-  wrap.appendChild(rangeField(i18n.t('tileSpeed'), settings.noteSpeed, 1, 5, 1, (v) => { settings.noteSpeed = v; save(); buildSettings(); }));
+  wrap.appendChild(el('div', { class: 'muted', style: { marginBottom: '0.4rem' }, text: i18n.t('neonNote') }));
   wrap.appendChild(rangeField(i18n.t('musicVolume'), settings.musicVolume, 0, 1, 0.05, (v) => { settings.musicVolume = v; audio.setMusicVolume(v); save(); }, true));
   wrap.appendChild(rangeField(i18n.t('effectsVolume'), settings.sfxVolume, 0, 1, 0.05, (v) => { settings.sfxVolume = v; audio.setSfxVolume(v); save(); }, true));
   wrap.appendChild(rangeField(i18n.t('audioOffset'), settings.audioOffset, -300, 300, 5, (v) => { settings.audioOffset = v; save(); }));
 
   wrap.appendChild(toggleField(i18n.t('noFail'), settings.noFail, (v) => { settings.noFail = v; save(); }));
+
+  // tap sound: beat-by-beat segments, or the whole song
+  const soundRow = el('div', { class: 'row between' });
+  soundRow.appendChild(el('span', { text: i18n.t('soundMode') }));
+  const soundBtns = el('div', { class: 'row theme-btns' });
+  [['beat', 'soundBeat'], ['full', 'soundFull']].forEach(([val, key]) => {
+    soundBtns.appendChild(el('button', {
+      class: 'btn small' + ((settings.soundMode || 'beat') === val ? ' active' : ''), text: i18n.t(key), 'data-sound': val,
+      onClick: () => { settings.soundMode = val; save(); buildSettings(); }
+    }));
+  });
+  soundRow.appendChild(soundBtns);
+  wrap.appendChild(soundRow);
+  wrap.appendChild(el('div', { class: 'muted', style: { marginTop: '-0.2rem', fontSize: 'var(--fs-caption)' }, text: i18n.t('soundModeHint') }));
   wrap.appendChild(toggleField(i18n.t('leftHanded'), settings.leftHanded, (v) => { settings.leftHanded = v; save(); }));
   wrap.appendChild(toggleField(i18n.t('showFPS'), settings.showFPS, (v) => { settings.showFPS = v; save(); }));
   wrap.appendChild(toggleField(i18n.t('reduceEffects'), settings.reduceEffects, (v) => { settings.reduceEffects = v; save(); }));
@@ -1272,26 +1844,15 @@ function buildSettings() {
   bgRow.appendChild(bgBtns);
   wrap.appendChild(bgRow);
 
-  // language
-  const langRow = el('div', { class: 'row between' });
-  langRow.appendChild(el('span', { text: i18n.t('language') }));
-  const langBtns = el('div', { class: 'row' });
-  i18n.LANGS.forEach((L) => {
-    langBtns.appendChild(el('button', {
-      class: 'btn small' + (settings.language === L.code ? ' active' : ''), text: L.label,
-      onClick: () => { settings.language = L.code; i18n.setLanguage(L.code); save(); }
-    }));
-  });
-  langRow.appendChild(langBtns);
-  wrap.appendChild(langRow);
+
 
   // ---- appearance (personal look) ----
   wrap.appendChild(buildAppearancePanel());
 
-  // key remap
+  // key remap (4 neon lanes; the stored 5th binding stays for old settings)
   wrap.appendChild(el('div', { style: { marginTop: '0.5rem', fontWeight: '700' }, text: i18n.t('keyRemap') }));
   const bindings = input.getBindings();
-  ['0', '1', '2', '3', '4'].forEach((lane, i) => {
+  ['0', '1', '2', '3'].forEach((lane, i) => {
     const row = el('div', { class: 'row between' });
     row.appendChild(el('span', { text: i18n.t('keyLane') + ' ' + (i + 1) + '  ' }));
     const b = el('button', {
@@ -1354,18 +1915,8 @@ function buildSettings() {
   modeRow2.appendChild(modeBtns);
   wrap.appendChild(modeRow2);
 
-  // board style
-  const boardStyleRow = el('div', { class: 'row between', style: { marginTop: '0.6rem' } });
-  boardStyleRow.appendChild(el('span', { text: i18n.t('boardStyle') }));
-  const boardStyleBtns = el('div', { class: 'row' });
-  [['classic', i18n.t('boardStyleClassic')], ['tiles', i18n.t('boardStyleTiles')]].forEach(([id, label]) => {
-    boardStyleBtns.appendChild(el('button', {
-      class: 'btn small' + (settings.boardStyle === id ? ' active' : ''), text: label,
-      onClick: () => { settings.boardStyle = id; save(); buildSettings(); }
-    }));
-  });
-  boardStyleRow.appendChild(boardStyleBtns);
-  wrap.appendChild(boardStyleRow);
+  // Neon gameplay is fixed to 4 lanes and one active tile, so there is no
+  // board-style switch here any more.
 
   // account (stub) + referral (Tumira inshuti)
   wrap.appendChild(el('div', { style: { marginTop: '0.8rem', fontWeight: '700' }, text: i18n.t('account') }));
@@ -1374,9 +1925,33 @@ function buildSettings() {
   const nameIn = el('input', { type: 'text', value: acc ? acc.name : '', maxlength: '24', class: 'grow', placeholder: i18n.t('playerName') });
   accRow.appendChild(nameIn);
   accRow.appendChild(el('button', {
-    class: 'btn small', text: i18n.t('save'), onClick: () => { progress.setAccountName(nameIn.value); showToast(i18n.t('saved')); }
+    class: 'btn small', text: i18n.t('save'), onClick: () => { progress.setAccountName(nameIn.value); showToast(i18n.t('saved')); rebuildPlayerViews(); }
   }));
   wrap.appendChild(accRow);
+
+  // profile picture (stored on the device; the default avatar is the fallback)
+  const photoRow = el('div', { class: 'row', style: { marginTop: '0.4rem', flexWrap: 'wrap' } });
+  photoRow.appendChild(el('span', { text: i18n.t('profilePhoto') }));
+  const photoInput = el('input', { type: 'file', accept: 'image/*', style: { display: 'none' } });
+  photoInput.addEventListener('change', async (e) => {
+    const f = e.target.files && e.target.files[0];
+    photoInput.value = '';
+    if (!f) return;
+    try {
+      const dataUrl = await resizeProfilePhoto(f);
+      progress.setAccountAvatar(dataUrl);
+      rebuildPlayerViews();
+      showToast(i18n.t('photoSaved'));
+      buildSettings();
+    } catch (err) { showToast(i18n.t('photoInvalid')); }
+  });
+  photoRow.appendChild(photoInput);
+  photoRow.appendChild(el('button', { class: 'btn small', text: i18n.t('choosePhoto'), onClick: () => photoInput.click() }));
+  photoRow.appendChild(el('button', {
+    class: 'btn small', text: i18n.t('useDefaultPhoto'),
+    onClick: () => { progress.setAccountAvatar(null); rebuildPlayerViews(); showToast(i18n.t('photoSaved')); buildSettings(); }
+  }));
+  wrap.appendChild(photoRow);
 
   const refRow = el('div', { class: 'row', style: { marginTop: '0.4rem' } });
   refRow.appendChild(el('span', { style: { fontFamily: 'monospace', fontWeight: '800' }, text: progress.getMyReferralCode() }));
@@ -1643,16 +2218,6 @@ function buildHowToPlay() {
   const items = i18n.t('howText');
   (Array.isArray(items) ? items : [items]).forEach((txt) => ul.appendChild(el('li', { text: txt })));
   panel.appendChild(ul);
-  const bindings = input.getBindings();
-  const keys = el('p', { style: { marginTop: '0.8rem' } });
-  keys.appendChild(el('span', { text: i18n.t('controls') + ': ' }));
-  ['Green', 'Red', 'Yellow', 'Blue', 'Orange'].forEach((c, i) => {
-    keys.appendChild(el('span', { class: 'kbd', text: input.keyLabel(bindings[i]) }));
-    keys.appendChild(document.createTextNode(' ' + c + '  '));
-  });
-  keys.appendChild(el('span', { class: 'kbd', text: input.keyLabel(input.getStarKey()) }));
-  keys.appendChild(document.createTextNode(' Star Power'));
-  panel.appendChild(keys);
   dom.howtoplay.appendChild(panel);
 }
 
@@ -1661,7 +2226,7 @@ function buildPause() {
   clear(dom.pause);
   const panel = el('div', { class: 'overlay-panel' });
   panel.appendChild(el('h2', { style: { marginBottom: '1rem' }, text: i18n.t('pause') }));
-  panel.appendChild(rangeField(i18n.t('tileSpeed'), settings.noteSpeed, 1, 5, 1, (v) => { settings.noteSpeed = v; save(); }));
+  panel.appendChild(el('div', { class: 'muted', style: { marginBottom: '0.7rem', textAlign: 'center' }, text: i18n.t('neonNote') }));
   const col = el('div', { class: 'col' });
   col.appendChild(el('button', { class: 'btn primary', text: i18n.t('resume'), onClick: () => callbacks.onResume && callbacks.onResume() }));
   col.appendChild(el('button', { class: 'btn', text: i18n.t('restart'), onClick: () => callbacks.onRestart && callbacks.onRestart() }));
@@ -1933,7 +2498,7 @@ function buildArtist() {
   panel.appendChild(header);
 
   const info = el('div', { class: 'notice' });
-  info.appendChild(el('p', { text: i18n.getCurrentLanguage() === 'rw' ? artists.PARTNER_INFO.pitchRw : artists.PARTNER_INFO.pitchEn }));
+  info.appendChild(el('p', { text: artists.PARTNER_INFO.pitchEn }));
   info.appendChild(el('div', { style: { marginTop: '0.5rem' }, text: i18n.t('revenueShare') + ': ' + artists.PARTNER_INFO.revenueShare }));
   panel.appendChild(info);
 
@@ -1985,12 +2550,14 @@ function openArtistSheet(card) {
   card.songs.forEach((s) => ul.appendChild(el('li', { text: s.title + '  (' + s.genre + ', ' + s.bpm + ' BPM)' })));
   box.appendChild(ul);
   box.appendChild(el('button', { class: 'btn primary', text: i18n.t('close'), onClick: closeSheet }));
+  clear(dom.sheet);
+  dom.sheet.classList.remove('profile-sheet');
   dom.sheet.appendChild(box);
   dom.sheet.classList.add('active');
 }
 
 function closeSheet() {
-  dom.sheet.classList.remove('active');
+  dom.sheet.classList.remove('active', 'profile-sheet');
   clear(dom.sheet);
 }
 
@@ -2049,7 +2616,7 @@ function buildTeam() {
   header.appendChild(el('h2', { text: i18n.t('team') }));
   panel.appendChild(header);
 
-  const lang = i18n.getCurrentLanguage() === 'rw' ? 'rw' : 'en';
+  const lang = 'en';
 
   TEAM.forEach((p) => {
     const card = el('div', { class: 'team-card' });
@@ -2098,7 +2665,7 @@ function buildTeam() {
   header.appendChild(el('h2', { text: i18n.t('privacyPolicy') }));
   panel.appendChild(header);
   const body = el('div', { class: 'privacy-body' });
-  const lines = i18n.getCurrentLanguage() === 'rw' ? PRIVACY_RW : PRIVACY_EN;
+  const lines = PRIVACY_EN;
   lines.forEach((p) => body.appendChild(el('p', { text: p })));
   panel.appendChild(body);
   dom.privacy.appendChild(panel);
@@ -2231,6 +2798,50 @@ async function buildStats() {
   dom.stats.appendChild(panel);
 }
 
+/* ============ PROFILE (bottom navigation tab) ============ */
+async function buildProfile() {
+  if (!dom.profile) return;
+  const scores = await progress.getLocalLeaderboard(1).catch(() => []);
+  clear(dom.profile);
+  const panel = el('div', { class: 'panel profile-panel', style: { maxWidth: '620px' } });
+  const header = el('div', { class: 'screen-header' });
+  header.appendChild(el('h2', { text: i18n.t('statsOverview') }));
+  panel.appendChild(header);
+
+  panel.appendChild(playerBlock());
+
+  const ret = progress.getRetention();
+  const li = progress.getLevelInfo();
+  const chips = el('div', { class: 'profile-chips' });
+  chips.appendChild(el('span', { class: 'chip' }, ['\u25C9 ' + progress.getCoins() + ' ' + i18n.t('coins')]));
+  const streak = Math.max(ret.daysPlayed || 0, ret.currentStreak || 0);
+  chips.appendChild(el('span', { class: 'chip' }, ['\uD83D\uDD25 ' + streak + ' ' + i18n.t('dayStreak')]));
+  panel.appendChild(chips);
+
+  const metrics = [
+    [i18n.t('level'), li.level],
+    [i18n.t('runsCompleted'), ret.totalRuns || 0],
+    [i18n.t('daysPlayed'), ret.daysPlayed || 0],
+    [i18n.t('topScore'), scores.length ? scores[0].score : 0]
+  ];
+  const grid = el('div', { class: 'stat-grid' });
+  metrics.forEach(([label, value]) => grid.appendChild(el('div', { class: 'stat-card surface-3d' }, [
+    el('div', { class: 'stat-value', text: String(value) }),
+    el('div', { class: 'stat-label', text: label })
+  ])));
+  panel.appendChild(grid);
+
+  const actions = el('div', { class: 'profile-actions' });
+  actions.appendChild(el('button', { type: 'button', class: 'btn', text: i18n.t('stats'), onClick: () => goStats() }));
+  actions.appendChild(el('button', { type: 'button', class: 'btn', text: i18n.t('achievements'), onClick: () => goAchievements() }));
+  actions.appendChild(el('button', { type: 'button', class: 'btn', text: i18n.t('dailyReward'), onClick: () => goDailyReward() }));
+  actions.appendChild(el('button', { type: 'button', class: 'btn', text: i18n.t('settings'), onClick: () => goSettings() }));
+  actions.appendChild(el('button', { type: 'button', class: 'btn primary', text: i18n.t('more'), onClick: () => openMoreSheet() }));
+  panel.appendChild(actions);
+
+  dom.profile.appendChild(panel);
+}
+
 /* ============ UPDATE TOAST (PWA) ============ */
 export function showUpdateToast(onUpdate) {
   if (!dom.updateToast) return;
@@ -2250,7 +2861,9 @@ function tryUnlockSong(song) {
   if (res.ok) {
     showToast(i18n.t('unlocked'));
     renderSongGrid();
-    renderDetailBar(song);
+    updateLibTabCounts();
+    const fresh = library.getSongById(song.id) || song;
+    renderDetailBar(fresh);
   } else {
     showToast(i18n.t('notEnoughCoins'));
     buildShop();
@@ -2260,19 +2873,23 @@ function tryUnlockSong(song) {
 
 async function shareSong(song) {
   const text = i18n.t('shareSongText', { song: song.title, artist: song.artist });
-  if (share.canNativeShare()) {
-    const r = await share.shareNative({ title: song.title, text });
-    if (r.ok) return;
+  let r;
+  try {
+    r = await share.shareOrCopy({ title: song.title, text });
+  } catch (e) {
+    r = { ok: false };
   }
-  const r = await share.copyLink(text);
-  showToast(r.ok ? i18n.t('linkCopied') : i18n.t('shareFail'));
+  if (r.ok && r.method === 'native') return;
+  if (r.ok) showToast(i18n.t('linkCopiedShare'), 3200);
+  else showToast(i18n.t('shareFail'));
 }
 
 /* ============ HUD ============ */
 function buildHud() {
+  // The playing board has no overlay controls. Pause is available with the
+  // keyboard shortcut on a computer, two fingers on a touch screen, and the
+  // game pauses itself when the app loses focus.
   clear(dom.hud);
-  const pauseBtn = el('button', { class: 'btn small hud-btn', text: '\u23F8', onClick: () => callbacks.onPauseRequest && callbacks.onPauseRequest() });
-  dom.hud.appendChild(pauseBtn);
 }
 
 /* ============ editor open ============ */
@@ -2325,11 +2942,12 @@ export function goLeaderboard() { buildLeaderboard(); showScreen('menu-leaderboa
 export function goArtist() { buildArtist(); showScreen('menu-artist'); }
 export function goTeam() { buildTeam(); showScreen('menu-team'); }
 export function goPrivacy() { buildPrivacy(); showScreen('menu-privacy'); }
-export function goImport() { buildImport(); showScreen('menu-import'); }
+export function goImport(song) { importTimingSong = song || null; buildImport(); showScreen('menu-import'); }
 export function goSettings() { buildSettings(); showScreen('menu-settings'); }
 export function goCalibration() { buildCalibration(); showScreen('menu-calibration'); }
 export function goHowToPlay() { buildHowToPlay(); showScreen('menu-howtoplay'); }
 export function goAchievements() { buildAchievements(); showScreen('menu-achievements'); }
+export function goProfile() { showScreen('menu-profile'); buildProfile(); }
 export function goDailyReward() { buildDailyReward(); showScreen('menu-daily'); }
 export function goStats() { buildStats(); showScreen('menu-stats'); }
 export function goMoodSheet() { openMoodSheet(); }

@@ -1,0 +1,165 @@
+/* ===========================================================================
+   ui-3d.css — 3D card layer on top of the current card system
+   ---------------------------------------------------------------------------
+   Loaded after css/ishema-ui.css. It adds depth (thickness edge, top light,
+   two-layer shadow, hover lift, press compression) to the existing cards:
+   .icard (Home / more / featured), .scard (Library song cards) and
+   .surface-3d (Shop, leaderboard, achievements, stats, artists).
+   No markup change is needed. Colours come from tokens or rgba()/color-mix().
+   Pointer tilt (--rx / --ry) is set by attachTilt() in js/ui.js.
+   =========================================================================== */
+
+:root {
+  --u3d-d: 6px;                 /* card thickness (bottom edge) */
+  --u3d-persp: 800px;           /* tilt perspective */
+  --u3d-lift: -5px;             /* hover lift */
+  --u3d-edge: rgba(0, 0, 0, 0.52);
+  --u3d-edge-soft: rgba(0, 0, 0, 0.34);
+  --u3d-drop: rgba(0, 0, 0, 0.44);
+  --u3d-top: rgba(255, 255, 255, 0.26);
+  --u3d-press: rgba(0, 0, 0, 0.5);
+  --u3d-ring: rgba(var(--accent-rgb, 34, 211, 238), 0.55);
+  --u3d-glow: rgba(var(--accent-rgb, 34, 211, 238), 0.3);
+}
+
+html[data-mode="umucyo"] {
+  --u3d-edge: rgba(27, 35, 64, 0.24);
+  --u3d-edge-soft: rgba(27, 35, 64, 0.16);
+  --u3d-drop: rgba(27, 35, 64, 0.2);
+  --u3d-top: rgba(255, 255, 255, 0.95);
+  --u3d-press: rgba(27, 35, 64, 0.22);
+}
+
+html[data-contrast="high"] {
+  --u3d-edge: var(--ink);
+  --u3d-edge-soft: var(--ink);
+  --u3d-drop: transparent;
+  --u3d-press: transparent;
+}
+
+/* ---- raised card body: top light, thickness edge, soft drop ---- */
+html[data-mode] .icard,
+html[data-mode] .scard,
+html[data-mode] .featured-card,
+html[data-mode] .surface-3d {
+  transform-style: preserve-3d;
+  animation-fill-mode: backwards;
+  box-shadow:
+    inset 0 1px 0 var(--u3d-top),
+    inset 0 -1px 0 var(--u3d-edge-soft),
+    0 var(--u3d-d) 0 -1px var(--u3d-edge),
+    0 calc(var(--u3d-d) + 10px) 22px -6px var(--u3d-drop);
+  transition:
+    transform 0.2s var(--ease-soft),
+    box-shadow 0.2s var(--ease-soft),
+    border-color 0.18s ease;
+}
+
+/* centre Home card: breathing glow moves to filter so the 3D shadow stays */
+html[data-mode] .icard.center-card {
+  animation: cardin 0.28s var(--ease-soft) backwards, u3d-breathe 5s ease-in-out infinite;
+}
+
+/* mood cards: keep the breathing glow, but on filter so the 3D shadow stays */
+html[data-mode] .icard[data-mood]:not([data-mood=""]),
+html[data-mode] .scard[data-mood]:not([data-mood=""]) {
+  animation: cardin 0.28s var(--ease-soft) backwards, u3d-breathe 4.5s ease-in-out infinite;
+  animation-delay: calc(var(--i, 0) * 60ms), calc(var(--i, 0) * 180ms);
+}
+@keyframes u3d-breathe {
+  0%, 100% { filter: none; }
+  50% { filter: drop-shadow(0 0 9px color-mix(in srgb, var(--icard-mood, var(--hex-8a7bf2)) 50%, transparent)); }
+}
+
+html[data-mode] .scard.selected {
+  border-color: var(--song, var(--accent));
+  box-shadow:
+    inset 0 1px 0 var(--u3d-top),
+    0 0 0 2px var(--song, var(--accent)),
+    0 var(--u3d-d) 0 -1px var(--u3d-edge),
+    0 calc(var(--u3d-d) + 10px) 22px -6px var(--u3d-drop);
+}
+
+/* ---- hover: lift, tilt with the pointer, deeper edge and glow ---- */
+html[data-mode] .icard:hover:not(.pressing),
+html[data-mode] .icard:focus-visible,
+html[data-mode] .scard:hover,
+html[data-mode] .featured-card:hover,
+html[data-mode] .surface-3d:hover:not(:disabled):not(.pressing) {
+  transform: perspective(var(--u3d-persp)) translateY(var(--u3d-lift)) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) scale(1.012);
+  border-color: color-mix(in srgb, var(--accent) 65%, var(--card-brd));
+  box-shadow:
+    inset 0 1px 0 var(--u3d-top),
+    inset 0 -1px 0 var(--u3d-edge-soft),
+    0 calc(var(--u3d-d) + 2px) 0 -1px var(--u3d-edge),
+    0 calc(var(--u3d-d) + 20px) 34px -8px var(--u3d-drop),
+    0 0 24px -6px var(--u3d-glow);
+}
+
+html[data-mode] .icard:focus-visible,
+html[data-mode] .scard:focus-visible {
+  outline: none;
+  box-shadow:
+    inset 0 1px 0 var(--u3d-top),
+    0 0 0 3px var(--u3d-ring),
+    0 var(--u3d-d) 0 -1px var(--u3d-edge),
+    0 calc(var(--u3d-d) + 10px) 22px -6px var(--u3d-drop);
+}
+
+/* ---- press: card sinks and flattens ---- */
+html[data-mode] .icard.pressing,
+html[data-mode] .icard:active:not(.lp-fired),
+html[data-mode] .scard.song-card:active,
+html[data-mode] .surface-3d:active:not(:disabled),
+html[data-mode] .surface-3d.pressing {
+  transform: translateY(3px) scale(0.985);
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--card-brd));
+  box-shadow:
+    inset 0 3px 10px var(--u3d-press),
+    0 2px 0 -1px var(--u3d-edge),
+    0 6px 12px -6px var(--u3d-drop);
+  transition-duration: 0.08s;
+}
+
+/* ---- reduced motion: no lift, no tilt, no breathing ---- */
+html[data-mode] body.reduce-fx .icard,
+html[data-mode] body.reduce-fx .scard,
+html[data-mode] body.reduce-fx .featured-card,
+html[data-mode] body.reduce-fx .surface-3d,
+html[data-mode] body.reduce-fx .icard[data-mood],
+html[data-mode] body.reduce-fx .scard[data-mood],
+html[data-mode] body.reduce-fx .icard.center-card {
+  animation: none;
+  transition: none;
+  filter: none;
+}
+html[data-mode] body.reduce-fx .icard:hover,
+html[data-mode] body.reduce-fx .scard:hover,
+html[data-mode] body.reduce-fx .featured-card:hover,
+html[data-mode] body.reduce-fx .surface-3d:hover,
+html[data-mode] body.reduce-fx .icard:focus-visible,
+html[data-mode] body.reduce-fx .scard:focus-visible {
+  transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-mode] .icard,
+  html[data-mode] .scard,
+  html[data-mode] .featured-card,
+  html[data-mode] .surface-3d,
+  html[data-mode] .icard[data-mood],
+  html[data-mode] .scard[data-mood],
+  html[data-mode] .icard.center-card {
+    animation: none;
+    transition: none;
+    filter: none;
+  }
+  html[data-mode] .icard:hover,
+  html[data-mode] .scard:hover,
+  html[data-mode] .icard:focus-visible,
+  html[data-mode] .scard:focus-visible,
+  html[data-mode] .featured-card:hover,
+  html[data-mode] .surface-3d:hover:not(:disabled):not(.pressing) {
+    transform: none;
+  }
+}

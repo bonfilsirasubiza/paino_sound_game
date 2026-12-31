@@ -19,7 +19,7 @@ const DEFAULT_SETTINGS = {
   starKey: 'Space',
   pauseKey: 'Escape',
   noteSpeed: 2,
-  appearance: { mode: 'auto', accentSet: 'classic', accent: 'teal', colorblind: false, highContrast: false, reduceMotion: false, textSize: 100, dyslexic: false },
+  appearance: { mode: 'umucyo', accentSet: 'classic', accent: 'blue', colorblind: false, highContrast: false, reduceMotion: false, textSize: 100, dyslexic: false },
   musicVolume: 0.8,
   sfxVolume: 0.7,
   audioOffset: 0,
@@ -28,14 +28,17 @@ const DEFAULT_SETTINGS = {
   leftHanded: false,
   theme: 'neon',
   boardBg: 'default',
-  boardStyle: 'tiles',
-  language: 'rw',
+  boardStyle: 'neon',
+  language: 'en',
   showFPS: false,
   reduceEffects: false,
   screenShake: true,
   performanceMode: 'auto',
   difficulty: 'normal',
   gameMode: 'lives',
+  // Tap sound: 'beat' plays only the tapped tile's beat segment, 'full' plays
+  // the whole song and taps stay silent.
+  soundMode: 'beat',
   laneMode: 'tiles',
   shuffle: false,
   repeat: false
@@ -47,6 +50,9 @@ let playlistIndex = 0;
 let lastBuffer = null;
 let lastFrame = 0;
 let autoplay = false;
+let rafId = 0;
+let cleanupPointer = null;
+let shuttingDown = false;
 
 function loadSettings() {
   const saved = storage.loadSettings();
@@ -66,10 +72,11 @@ function applySettings() {
   render.setTheme(settings.theme);
   render.setBoardBg(settings.boardBg);
   render.setLeftHanded(settings.leftHanded);
-  render.setLanes(settings.laneMode === 'guitar' ? 5 : 4);
+  // Neon gameplay is always 4 equal lanes with one active tile.
+  render.setLanes(4);
+  render.setBoardStyle('neon');
   document.body.classList.toggle('theme-rwanda', settings.theme === 'rwanda');
   appearance.apply(settings.appearance);
-  render.setBoardStyle(settings.boardStyle);
   document.body.classList.toggle('reduce-fx', !!(settings.reduceEffects || appearance.reduceMotionOn()));
   motion.setReducedMotion(!!(settings.reduceEffects || appearance.reduceMotionOn()));
   i18n.setLanguage(settings.language);
@@ -130,8 +137,15 @@ async function handleStartGame({ song, difficulty, playlist: pl, index = 0 }) {
       return;
     }
     const chart = charts[difficulty] || charts.expert || charts.normal;
-    if (!chart || !chart.notes || !chart.notes.length) {
+    if (!chart) {
       ui.showToast(i18n.t('noChart'));
+      ui.showLoading(false);
+      return;
+    }
+    // BPM and first-beat offset must come from the song data. Never guess them.
+    const timing = game.validateTiming(song, chart);
+    if (!timing.ok) {
+      ui.showToast(i18n.t('timingMissing'));
       ui.showLoading(false);
       return;
     }
@@ -143,18 +157,16 @@ async function handleStartGame({ song, difficulty, playlist: pl, index = 0 }) {
       onEnd: handleEnd,
       onPauseRequest: requestPause,
       onHit: (lane, rating) => {
-        render.laneHitFx(lane, rating);
-        // judge sound for the player; autoplay runs stay music-only
-        if (!autoplay) audio.playRating(rating, (game.getState() && game.getState().combo) || 0);
+        // No hit burst on the board. The beat segment itself is the only tap
+        // sound (played by the game in beat-by-beat mode).
         if (settings.reduceEffects) return;
         if (navigator.vibrate) navigator.vibrate(rating === 'perfect' ? [12, 20, 12] : 10);
       },
-      onMiss: (lane) => {
-        render.laneMissFx(lane);
-        if (!autoplay) audio.playRating('miss');
+      onMiss: () => {
+        // Misses and wrong lanes stay silent.
       }
     });
-    game.startSong(song, difficulty, chart, settings, { autoplay, buffer });
+    game.startSong(song, difficulty, chart, settings, { autoplay, buffer, exitFraction: render.exitFraction() });
     game.setBufferHandle(buffer);
     progress.setLastSong(song.id);
     ui.goHud();
@@ -196,8 +208,11 @@ async function startOrRestart(song, difficulty) {
   const charts = await library.getSongCharts(song);
   if (!buffer || !charts) { ui.showToast(i18n.t('noChart')); return; }
   const chart = charts[difficulty];
+  if (!chart) { ui.showToast(i18n.t('noChart')); return; }
+  const timing = game.validateTiming(song, chart);
+  if (!timing.ok) { ui.showToast(i18n.t('timingMissing')); return; }
   lastBuffer = buffer;
-  game.startSong(song, difficulty, chart, settings, { autoplay, buffer });
+  game.startSong(song, difficulty, chart, settings, { autoplay, buffer, exitFraction: render.exitFraction() });
   game.setBufferHandle(buffer);
   ui.goHud();
 }
@@ -220,7 +235,7 @@ function nextInPlaylist() {
 }
 
 function mainLoop(ts) {
-  requestAnimationFrame(mainLoop);
+  rafId = requestAnimationFrame(mainLoop);
   const dt = lastFrame ? Math.min(0.1, (ts - lastFrame) / 1000) : 0.016;
   if (lastFrame) sampleQuality(ts - lastFrame);
   lastFrame = ts;
@@ -240,13 +255,14 @@ function mainLoop(ts) {
   }
 }
 
+function maybeAutoPause() {
+  const s = game.getState();
+  if (s && (s.phase === 'playing' || s.phase === 'countdown')) requestPause();
+}
+
 function setupGlobalInput() {
-  window.addEventListener('blur', () => {
-    const s = game.getState();
-    if (s && (s.phase === 'playing' || s.phase === 'countdown')) {
-      requestPause();
-    }
-  });
+  window.addEventListener('blur', maybeAutoPause);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) maybeAutoPause(); });
   window.addEventListener('keydown', (e) => {
     if (e.code === settings.pauseKey) {
       const s = game.getState();
@@ -286,7 +302,7 @@ async function init() {
   applySettings();
   appearance.watch();
 
-  const cleanupPointer = input.attachPointer(canvas, render.laneFromX);
+  cleanupPointer = input.attachPointer(canvas, render.laneFromX, render.laneFromPoint);
 
   ui.init({
     settings,
@@ -315,11 +331,10 @@ async function init() {
   setupGlobalInput();
   motion.bindPops(document);
 
-  // URL params
+  // URL params. Lane count is fixed at 4, so ?lanes is ignored.
   const params = new URLSearchParams(location.search);
   if (params.get('autoplay') === '1') autoplay = true;
   if (params.get('theme')) { settings.theme = params.get('theme'); applySettings(); }
-  if (params.get('lanes')) { settings.laneMode = params.get('lanes') === '5' ? 'guitar' : 'tiles'; applySettings(); }
   if (params.get('lang')) { settings.language = params.get('lang'); i18n.setLanguage(settings.language); }
   if (params.get('nofail') === '1') settings.noFail = true;
   if (params.get('speed')) { settings.noteSpeed = parseFloat(params.get('speed')) || 2; }
@@ -340,7 +355,8 @@ async function init() {
   auth.signIn().catch(() => {});
   setupPWA();
 
-  requestAnimationFrame(mainLoop);
+  window.addEventListener('pagehide', shutdown);
+  rafId = requestAnimationFrame(mainLoop);
   window.__ishemaReady = true;
 
   // reveal UI with a fade once the first frame has painted
@@ -357,6 +373,18 @@ async function init() {
       handleStartGame({ song, difficulty: params.get('diff') || settings.difficulty, playlist: null });
     }
   }
+}
+
+// Clean up the frame loop, canvas listeners, input state and audio nodes when
+// the page goes away. Game sessions also unmount their engine on quit/finish.
+function shutdown() {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+  if (cleanupPointer) { cleanupPointer(); cleanupPointer = null; }
+  game.quitGame();
+  input.detachInput();
+  if (render.destroy) render.destroy();
 }
 
 function rebuildForLang() {

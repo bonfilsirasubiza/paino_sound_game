@@ -1,5 +1,11 @@
 :root {
   color-scheme: dark;
+  /* ISHEMA blue and white palette */
+  --hex-061d68: #061D68;
+  --hex-0755e8: #0755E8;
+  --hex-168bff: #168BFF;
+  --hex-eaf4ff: #EAF4FF;
+  --hex-16b85a: #16B85A;
   --bg: #050608;
   --surface: #0b1020;
   --surface-raised: #10161f;
@@ -11,7 +17,7 @@
   --menu-bg: var(--surface-raised);
   --accent: #22d3ee;
   --accent-2: #8a7bf2;
-  --success: #22c55e;
+  --success: #16B85A;
   --warning: #f59e0b;
   --danger: #ef4444;
   --focus: #3ee0f5;
@@ -68,8 +74,8 @@
   --fs-display: calc(40px * var(--textscale,1));
   --tap-min: 48px;
   --tap-gap: 8px;
-  --shell-top: calc(var(--tap-min) + var(--space-2) + env(safe-area-inset-top));
-  --shell-bottom: calc(var(--tap-min) + var(--space-4) + var(--space-1) + env(safe-area-inset-bottom));
+  --shell-top: calc(72px + env(safe-area-inset-top));
+  --shell-bottom: calc(86px + env(safe-area-inset-bottom));
   --font-head: Outfit, Inter, system-ui, sans-serif;
   --font-body: Inter, system-ui, sans-serif;
   --font-access: Atkinson Hyperlegible, Inter, system-ui, sans-serif;
@@ -236,12 +242,12 @@
 
 html[data-mode="umucyo"] {
   color-scheme: light;
-  --bg: #FBF7EF;
+  --bg: #EAF4FF;
   --surface: #ffffff;
-  --surface-raised: #f6f8ff;
-  --text: #1B2340;
-  --text-muted: #626a84;
-  --focus: #07566b;
+  --surface-raised: #F5F9FF;
+  --text: #061D68;
+  --text-muted: #46568C;
+  --focus: #0755E8;
 }
 
 html[data-contrast="high"] {

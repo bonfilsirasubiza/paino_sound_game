@@ -1,4 +1,9 @@
 export const C = {
+  hex061d68: '#061d68',
+  hex0755e8: '#0755e8',
+  hex168bff: '#168bff',
+  hexeaf4ff: '#eaf4ff',
+  hex16b85a: '#16b85a',
   hex000000: '#000000',
   hex002395: '#002395',
   hex00897b: '#00897b',

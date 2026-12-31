@@ -109,8 +109,27 @@ export function detachInput() {
 }
 
 /* ---------- touch / pointer on canvas ---------- */
-export function attachPointer(canvas, laneFromX) {
+// Touch: tap the moving tile directly (laneFromPoint hit test). Mouse keeps
+// the old lane-by-x behaviour. Two fingers at once pause the song.
+export function attachPointer(canvas, laneFromX, laneFromPoint) {
   const onDown = (e) => {
+    if (e.pointerType === 'touch' || e.pointerType === 'pen') {
+      if (pointerMap.size > 0) {
+        // Second finger while another finger is down: pause.
+        for (const lane of pointerMap.values()) setDown(lane, false);
+        pointerMap.clear();
+        if (ctx && ctx.onPause) ctx.onPause();
+        e.preventDefault();
+        return;
+      }
+      const lane = laneFromPoint ? laneFromPoint(e.clientX, e.clientY) : -1;
+      if (lane < 0) return;
+      pointerMap.set(e.pointerId, lane);
+      setDown(lane, true);
+      try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
+      e.preventDefault();
+      return;
+    }
     const lane = laneFromX(e.clientX);
     if (lane < 0) return;
     pointerMap.set(e.pointerId, lane);
@@ -118,6 +137,7 @@ export function attachPointer(canvas, laneFromX) {
     e.preventDefault();
   };
   const onMove = (e) => {
+    if (e.pointerType === 'touch' || e.pointerType === 'pen') return;
     if (!pointerMap.has(e.pointerId)) return;
     const prevLane = pointerMap.get(e.pointerId);
     const lane = laneFromX(e.clientX);
