@@ -1,7 +1,5 @@
 import * as storage from './storage.js';
 import * as audio from './audio.js';
-import { DEMO_CONFIGS, getDemoBuffer } from './audio.js';
-import { buildDemoCharts } from './chart.js';
 import { analyzeBuffer } from './analyzer.js';
 
 export const GENRES = ['Afrobeat', 'Gakondo', 'Hip hop', 'Gospel', 'Traditional', 'Other'];
@@ -17,90 +15,15 @@ const bufferCache = new Map(); // decoded songs kept in memory for instant repla
 
 export function getLibrary() { return library; }
 
-export function demoSongs() {
-  return DEMO_CONFIGS.map((cfg, i) => ({
-    id: 'demo_' + cfg.id,
-    title: cfg.title,
-    artist: cfg.artist,
-    album: '',
-    genre: cfg.genre,
-    feel: cfg.feel,
-    bpm: cfg.bpm,
-    offset: 0,
-    duration: null,
-    isRwandan: true,
-    favorite: false,
-    cover: null,
-    source: 'demo',
-    demoIndex: i,
-    hasAudio: true,
-    charts: null,
-    size: 0,
-    license: 'original',
-    unlockPrice: cfg.unlockPrice || 0
-  }));
-}
-
-let featuredCache = null;
-
-/** Curated featured picks (songs/featured.json), with a safe offline fallback. */
-export async function getFeatured() {
-  if (featuredCache) return featuredCache;
-  try {
-    const r = await fetch('songs/featured.json', { cache: 'force-cache' });
-    if (r.ok) {
-      const j = await r.json();
-      if (Array.isArray(j.featured) && j.featured.length) { featuredCache = j.featured; return featuredCache; }
-    }
-  } catch (e) { /* offline or blocked: fall through */ }
-  featuredCache = demoSongs().slice(0, 6).map((s) => ({ id: s.id, title: s.title, artist: s.artist, genre: s.genre }));
-  return featuredCache;
-}
-
+// The library holds only songs the player imported. There are no bundled or
+// demo songs: a fresh library is empty until the player adds music.
 export async function loadLibrary() {
-  const demos = demoSongs();
-  const byId = new Map();
-  for (const d of demos) byId.set(d.id, d);
-
-  // index.json
-  try {
-    const res = await fetch('./songs/index.json');
-    if (res.ok) {
-      const data = await res.json();
-      const arr = Array.isArray(data) ? data : (data.songs || []);
-      for (const s of arr) {
-        const id = 'idx_' + (s.id || s.path || s.title);
-        if (!byId.has(id)) {
-          byId.set(id, {
-            id,
-            title: s.title || s.name || 'Untitled',
-            artist: s.artist || 'Unknown',
-            album: s.album || '',
-            genre: s.genre || 'Other',
-            bpm: s.bpm || 0,
-            offset: s.offset || 0,
-            duration: s.duration || null,
-            isRwandan: s.isRwandan !== false,
-            favorite: !!s.favorite,
-            cover: s.cover || null,
-            source: 'index',
-            path: s.path ? 'songs/' + s.path.replace(/\\/g, '/') : null,
-            hasAudio: true,
-            charts: s.charts || null,
-            size: 0
-          });
-        }
-      }
-    }
-  } catch (e) { /* index optional */ }
-
-  // IndexedDB songs
+  library = [];
   try {
     const dbSongs = await storage.getAllSongs();
     for (const s of dbSongs) {
-      const id = 'db_' + s.id;
-      byId.set(id, {
-        id,
+      library.push({
+        id: 'db_' + s.id,
         dbId: s.id,
         title: s.title,
         artist: s.artist,
@@ -123,8 +46,6 @@ export async function loadLibrary() {
       });
     }
   } catch (e) { /* db optional */ }
-
-  library = Array.from(byId.values());
   return library;
 }
 
@@ -310,8 +231,14 @@ export async function importFiles(files, opts = {}) {
         dedupeKey: title + '|' + file.size,
         createdAt: Date.now()
       };
-      const { id, duplicate } = await storage.addSongNoDup(song);
-      added.push({ ...song, id: 'db_' + id, dbId: id, duplicate, source: 'db' });
+      try {
+        const { id, duplicate } = await storage.addSongNoDup(song);
+        added.push({ ...song, id: 'db_' + id, dbId: id, duplicate, source: 'db' });
+      } catch (err) {
+        // Device storage is full: tell the player clearly.
+        const quota = err && (err.name === 'QuotaExceededError' || err.code === 22 || err.code === 1014 || /quota/i.test(String(err.message || '')));
+        failures.push({ name: file.name, reason: quota ? 'storage' : 'error' });
+      }
     } catch (e) {
       failures.push({ name: file.name, reason: 'error' });
     }
@@ -333,11 +260,7 @@ export function filterSongs({ tab = 'all', genre = 'all', query = '' } = {}) {
     const q = query.toLowerCase();
     arr = arr.filter((s) => (s.title || '').toLowerCase().includes(q) || (s.artist || '').toLowerCase().includes(q));
   }
-  arr.sort((a, b) => {
-    if (a.source === 'demo' && b.source !== 'demo') return -1;
-    if (b.source === 'demo' && a.source !== 'demo') return 1;
-    return (a.title || '').localeCompare(b.title || '');
-  });
+  arr.sort((a, b) => (a.title || '').localeCompare(b.title || ''));
   return arr;
 }
 
@@ -356,6 +279,8 @@ export async function persistSong(song) {
   if (song.source === 'db') {
     const existing = await storage.getSong(song.dbId);
     if (existing) {
+      existing.title = song.title;
+      existing.artist = song.artist;
       existing.isRwandan = song.isRwandan;
       existing.favorite = song.favorite;
       existing.charts = song.charts;
@@ -366,6 +291,28 @@ export async function persistSong(song) {
       await storage.putSong(existing);
     }
   }
+}
+
+// Change the title and/or artist of an imported song and save it.
+export async function renameSong(song, title, artist) {
+  if (!song) throw new Error('Song is missing.');
+  const t = String(title == null ? song.title : title).trim().slice(0, 120);
+  const a = String(artist == null ? song.artist : artist).trim().slice(0, 120);
+  if (!t) throw new Error('Title is required.');
+  song.title = t;
+  song.artist = a || 'Unknown';
+  if (song.source === 'db') await persistSong(song);
+  return song;
+}
+
+// Remove an imported song, its chart and its saved scores from the device.
+export async function deleteSong(song) {
+  if (!song || song.source !== 'db' || song.dbId == null) return false;
+  bufferCache.delete('db:' + song.dbId);
+  try { await storage.deleteScoresForSong(song.id); } catch (e) { /* ignore */ }
+  await storage.deleteSong(song.dbId);
+  library = library.filter((s) => s.id !== song.id);
+  return true;
 }
 
 function chartsWithBeats(charts, beats) {
@@ -476,7 +423,6 @@ export function isPreviewing(song) { return previewSongId === song.id; }
 /* ---------- buffer retrieval, loading progress and cache ---------- */
 function audioKey(song) {
   if (!song) return '';
-  if (song.source === 'demo') return 'demo:' + song.demoIndex;
   if (song.source === 'db') return 'db:' + (song.dbId != null ? song.dbId : song.id);
   return 'url:' + (song.path || song.id || song.title);
 }
@@ -524,15 +470,6 @@ export async function loadSongBuffer(song, opts = {}) {
   const key = audioKey(song);
   const cached = bufferCache.get(key);
   if (cached) { reportProgress(onProgress, 1, 'ready'); return cached; }
-
-  if (song.source === 'demo') {
-    reportProgress(onProgress, 0.2, 'prepare');
-    await new Promise((r) => setTimeout(r, 0));
-    const buf = getDemoBuffer(song.demoIndex);
-    bufferCache.set(key, buf);
-    reportProgress(onProgress, 1, 'ready');
-    return buf;
-  }
 
   let bytes = null;
   if (song.source === 'db') {
@@ -587,12 +524,7 @@ export async function getSongCharts(song) {
     if (beats) chartsWithBeats(song.charts, beats);
     return song.charts;
   }
-  if (song.source === 'demo') {
-    const charts = buildDemoCharts(song.demoIndex);
-    song.charts = charts;
-    return charts;
-  }
-  // generate on demand for index/db songs without charts
+  // generate on demand for imported songs without charts
   const buf = await getSongBuffer(song);
   if (!buf) return null;
   const res = await analyzeBuffer(buf, { seed: (song.title || '').length + 3 });
@@ -633,7 +565,7 @@ export function randomRwandanSong() {
 
 /* ---------- export / import library JSON ---------- */
 export async function exportLibraryJSON() {
-  const songs = library.filter((s) => s.source !== 'demo').map((s) => ({
+  const songs = library.map((s) => ({
     title: s.title, artist: s.artist, album: s.album, genre: s.genre,
     bpm: s.bpm, offset: s.offset, duration: s.duration, size: s.size,
     isRwandan: s.isRwandan, favorite: s.favorite, charts: s.charts, cover: s.cover,

@@ -1,5 +1,3 @@
-import { composeDemo, DEMO_CONFIGS } from './audio.js';
-
 export const DIFFS = ['easy', 'normal', 'hard', 'expert'];
 export const DIFF_LABEL = { easy: 'Easy', normal: 'Normal', hard: 'Hard', expert: 'Expert' };
 
@@ -71,64 +69,6 @@ export function deriveDifficulty(masterNotes, difficulty) {
     out.push({ time: n.time, lane: n.lane, length: n.length || 0, priority: n.priority || 0 });
   }
   return out;
-}
-
-/* Map a melody frequency to a lane (higher pitch -> higher lane) */
-function freqToLane(freq) {
-  if (!freq) return 2;
-  const lo = Math.log2(261.63);
-  const hi = Math.log2(880.0);
-  const t = (Math.log2(freq) - lo) / (hi - lo);
-  return Math.max(0, Math.min(4, Math.round(t * 4)));
-}
-
-/* Build master notes (with priorities) for a demo song from its composed events.
-   Uses the melodic line plus the main drum hits so charts stay musical. */
-export function buildDemoMaster(index) {
-  const { events, bpm, duration } = composeDemo(index);
-  const notes = [];
-  for (const ev of events) {
-    if (ev.kind === 'tone') {
-      const lane = freqToLane(ev.freq);
-      const length = ev.dur > 0.45 ? ev.dur * 0.85 : 0;
-      notes.push({ time: +ev.time.toFixed(4), lane, length: +length.toFixed(4), priority: (ev.priority || 0) <= 0 ? 0 : 1 });
-    } else if (ev.kind === 'kick') {
-      notes.push({ time: +ev.time.toFixed(4), lane: 0, length: 0, priority: 0 });
-    } else if (ev.kind === 'clap') {
-      notes.push({ time: +ev.time.toFixed(4), lane: 3, length: 0, priority: 2 });
-    } else if (ev.kind === 'high' && ev.priority === 0) {
-      notes.push({ time: +ev.time.toFixed(4), lane: 4, length: 0, priority: 3 });
-    }
-  }
-  // dedupe identical time+lane
-  notes.sort((a, b) => a.time - b.time || a.lane - b.lane);
-  const out = [];
-  let key = '';
-  for (const n of notes) {
-    const k = n.time + ':' + n.lane;
-    if (k === key) continue;
-    out.push(n);
-    key = k;
-  }
-  // Every demo beat is a real charted beat time (computed from its BPM).
-  const beat = 60 / bpm;
-  const beats = [];
-  for (let t = 0; t < (duration || 60); t += beat) beats.push(+t.toFixed(4));
-  return { notes: out, bpm, beats };
-}
-
-export function buildDemoCharts(index) {
-  const master = buildDemoMaster(index);
-  const charts = {};
-  for (const d of DIFFS) {
-    charts[d] = {
-      bpm: master.bpm,
-      offset: 0,
-      beats: master.beats.slice(),
-      notes: deriveDifficulty(master.notes, d)
-    };
-  }
-  return charts;
 }
 
 /* ---------- Clone Hero .chart parser ---------- */

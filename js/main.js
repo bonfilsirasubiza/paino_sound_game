@@ -208,10 +208,16 @@ async function handleEnd(results) {
   try { const r = await game.saveResult(results); isBest = !!(r && r.isBest); } catch (e) { isBest = false; }
   let coinsEarned = 0;
   try { coinsEarned = progress.grantRunReward(results); } catch (e) { coinsEarned = 0; }
+  // First completion of a song with fewer than 3 misses: one gold star.
+  // Replays never add another.
+  let firstStar = false;
+  if (!results.fail && results.miss < 3 && results.song && results.song.id) {
+    try { firstStar = progress.awardGoldStar(results.song.id); } catch (e) { firstStar = false; }
+  }
   // Score upload runs in the background. If the server is unavailable the
   // result stays in a retry queue (see js/score-sync.js).
   scoreSync.submit(results);
-  ui.showResults(results, { isBest, hasPlaylist: !!(playlist && playlist.length > 1), coinsEarned });
+  ui.showResults(results, { isBest, hasPlaylist: !!(playlist && playlist.length > 1), coinsEarned, firstStar });
   ui.goResults();
 }
 
@@ -385,13 +391,10 @@ async function init() {
   // reveal UI with a fade once the first frame has painted
   requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.add('app-ready')));
 
+  // ?song=<id> opens one imported song directly (library is user music only).
   const songParam = params.get('song');
   if (songParam !== null) {
-    const demos = library.demoSongs();
-    let song = null;
-    const idx = parseInt(songParam, 10);
-    if (!isNaN(idx) && demos[idx]) song = demos[idx];
-    else song = library.getSongById(songParam);
+    const song = library.getSongById(songParam);
     if (song) {
       handleStartGame({ song, difficulty: params.get('diff') || settings.difficulty, playlist: null });
     }

@@ -117,7 +117,12 @@ export async function getSong(id) {
 
 export async function putSong(song) {
   const t = await tx(STORE_SONGS, 'readwrite');
-  const id = await reqToPromise(t.objectStore(STORE_SONGS).put(song));
+  const id = await new Promise((resolve, reject) => {
+    const req = t.objectStore(STORE_SONGS).put(song);
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+    t.onabort = () => reject(t.error || new Error('Storage transaction aborted'));
+  });
   song.id = id;
   return id;
 }
@@ -144,6 +149,17 @@ export async function addSongNoDup(song) {
 export async function deleteSong(id) {
   const t = await tx(STORE_SONGS, 'readwrite');
   return reqToPromise(t.objectStore(STORE_SONGS).delete(id));
+}
+
+// Delete every saved score of one song (used when the song is deleted).
+export async function deleteScoresForSong(songId) {
+  const all = await getScores(songId);
+  if (!all.length) return 0;
+  const t = await tx(STORE_SCORES, 'readwrite');
+  const st = t.objectStore(STORE_SCORES);
+  for (const row of all) st.delete(row.id);
+  await new Promise((resolve) => { t.oncomplete = resolve; t.onerror = resolve; t.onabort = resolve; });
+  return all.length;
 }
 
 export async function clearSongs() {

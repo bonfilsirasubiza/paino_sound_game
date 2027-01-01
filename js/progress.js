@@ -47,6 +47,7 @@ const DEFAULT = {
   mood: null,                // last chosen player mood (optional check-in)
   moodDay: null,             // day stamp of that choice (prompt at most 1x/day)
   ratings: {},               // per-song personal rating (1-5)
+  goldStars: {},             // songId -> time it was first completed (replays keep the first)
   lastSongId: null           // most recently played song (Home "Continue")
 };
 
@@ -133,7 +134,6 @@ export function isSongUnlocked(song) {
   if (!song) return true;
   const price = song.unlockPrice || 0;
   if (price <= 0) return true;
-  if (song.source === 'demo' && (song.demoIndex === 0 || song.demoIndex === 1 || song.demoIndex === 2)) return true;
   return isOwned(song.id);
 }
 
@@ -192,6 +192,31 @@ export function setAccountAvatarUrl(url) {
   p.account = Object.assign({}, p.account, { avatar: raw });
   save();
   return true;
+}
+
+/* ---------------- first-time gold star ---------------- */
+// The first time a song is completed with fewer than 3 misses, it gets one
+// gold star. Replays never add another. Saved on the device.
+export function hasGoldStar(songId) {
+  if (!songId) return false;
+  const p = load();
+  return !!(p.goldStars && p.goldStars[songId]);
+}
+
+export function awardGoldStar(songId) {
+  if (!songId) return false;
+  if (hasGoldStar(songId)) return false;
+  const p = load();
+  p.goldStars = p.goldStars || {};
+  p.goldStars[songId] = Date.now();
+  save();
+  recordEvent('gold_star', { songId });
+  return true;
+}
+
+export function getGoldStarCount() {
+  const p = load();
+  return p.goldStars ? Object.keys(p.goldStars).length : 0;
 }
 
 /* ---------------- analytics (local only) ---------------- */
@@ -342,4 +367,9 @@ export function getLevelInfo() {
 export function _reset() {
   cache = null;
   try { localStorage.removeItem(KEY); localStorage.removeItem(ANALYTICS_KEY); } catch (e) { /* ignore */ }
+}
+
+export function _goldStars() {
+  const p = load();
+  return Object.assign({}, p.goldStars || {});
 }

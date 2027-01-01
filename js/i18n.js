@@ -99,7 +99,7 @@ const translations = {
     bpm: 'BPM',
     offset: 'Offset',
     best: 'Best',
-    noSongs: 'No songs yet. Import a folder or add files to songs/rwanda/ and run tools/make_index.py.',
+    noSongs: 'Your library is empty. Import an audio file to add your own music. Imported songs stay on this device.',
     importTitle: 'Import Music & Video',
     importHeroTitle: 'Add your own music and videos',
     importHeroSub: 'Files stay on this device and are never uploaded.',
@@ -121,7 +121,11 @@ const translations = {
     tagFolderRwanda: 'Tag everything in this folder as Rwandan',
     importing: 'Importing',
     importDone: 'Import complete',
-    importFailed: 'These files could not be read:',
+    importFailed: 'These files could not be added:',
+    importUnsupported: 'Unsupported file type. Use MP3, WAV, OGG, M4A, AAC, FLAC or OPUS.',
+    importDecodeFail: 'This file could not be decoded as audio.',
+    importStorageFull: 'Device storage is full. Delete some songs or free space, then try again.',
+    importError: 'Could not save this file. Try again.',
     analyze: 'Analyze & Auto-Chart',
     analyzing: 'Analyzing\u2026',
     analyzeDone: 'Charts generated',
@@ -443,7 +447,13 @@ const translations = {
     avatarUrl: 'Profile image link',
     avatarUrlPlaceholder: 'Paste an online image link (https://...)',
     avatarUrlApply: 'Use link',
-    avatarUrlInvalid: 'Enter a valid image link that starts with https://'
+    avatarUrlInvalid: 'Enter a valid image link that starts with https://',
+    editInfo: 'Edit title and artist',
+    deleteSong: 'Delete song',
+    titleRequired: 'Enter a song title',
+    goldStar: 'Gold star',
+    goldStarEarned: 'Gold star earned! First time completed.',
+    pauseGame: 'Pause'
   }
 };
 

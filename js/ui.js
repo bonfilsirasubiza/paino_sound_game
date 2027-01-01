@@ -638,9 +638,9 @@ function starsText(n) { let s = ''; for (let i = 0; i < 5; i++) s += i < n ? '\u
 
 function homeSong() {
   const lib = library.getLibrary();
+  if (!lib.length) return null;
   const last = progress.getLastSong && progress.getLastSong();
-  let idx = homeIndex % Math.max(1, lib.length);
-  if (!lib.length) return library.demoSongs()[0];
+  const idx = homeIndex % lib.length;
   return selectedSong || (last && library.getSongById(last)) || lib[idx] || lib[0];
 }
 
@@ -802,6 +802,15 @@ function buildMain() {
   pStatus.appendChild(el('span', { class: 'hp-status-label', text: i18n.t(isOnline() ? 'online' : 'offline') }));
   player.appendChild(pStatus);
   home.appendChild(player);
+
+  // Empty library: show a clear message and an import button (no demo song).
+  if (!song) {
+    const emptyCard = el('div', { class: 'center-card icard' });
+    emptyCard.appendChild(stateView('empty', 'stateEmptyTitle', 'noSongs', { labelKey: 'import', onClick: () => goImport() }));
+    home.appendChild(emptyCard);
+    dom.main.appendChild(home);
+    return;
+  }
 
   // ---- song card: title, verified mark, favourite, artist and BPM, stars, best score ----
   const cc = el('div', { class: 'center-card icard' });
@@ -1230,6 +1239,11 @@ function buildSongRow(song, i) {
   bpm.appendChild(el('span', { class: 'lib-bpm-val', text: (song.bpm ? Math.round(song.bpm) : '--') + ' BPM' }));
   row.appendChild(bpm);
 
+  // gold star earned the first time this song was completed
+  if (progress.hasGoldStar(song.id)) {
+    row.appendChild(el('span', { class: 'lib-gold-star', text: '\u2605', title: i18n.t('goldStar'), 'aria-label': i18n.t('goldStar') }));
+  }
+
   // 5-star player rating (saved per song, real data)
   const stars = el('div', { class: 'lib-stars', role: 'group', 'aria-label': i18n.t('yourRating') });
   const starBtns = [];
@@ -1427,6 +1441,21 @@ function renderDetailBar(song) {
   tools.appendChild(el('button', { type: 'button', class: 'lib-tool lib-analyze', title: i18n.t('autoChart'), onClick: () => analyzeSong(song) }, [
     libIcon('chart', 'lib-tool-ico'), el('span', { text: i18n.t('analyze') })
   ]));
+  // Title and artist editing, and delete, for imported songs.
+  tools.appendChild(el('button', { type: 'button', class: 'lib-tool lib-rename', id: 'lib-rename', onClick: () => openRenameSheet(song) }, [
+    el('span', { text: '\u270E ' + i18n.t('editInfo') })
+  ]));
+  tools.appendChild(el('button', { type: 'button', class: 'lib-tool lib-delete', id: 'lib-delete', onClick: async () => {
+    if (!confirm(i18n.t('confirmDelete'))) return;
+    library.stopPreview();
+    const was = selectedSong && selectedSong.id === song.id;
+    await library.deleteSong(song);
+    if (was) selectedSong = null;
+    await refreshLibrary();
+    showToast(i18n.t('deleted'));
+  } }, [
+    el('span', { text: '\uD83D\uDDD1 ' + i18n.t('deleteSong') })
+  ]));
   dom.detailBar.appendChild(tools);
 
   // footer row: 3-star goal + best score on the left, Share on the right
@@ -1447,6 +1476,38 @@ function renderDetailBar(song) {
   dom.detailBar.appendChild(foot);
 
   bestFor(song).then((b) => { if (bestScore.isConnected) bestScore.textContent = String(b && b.score ? b.score : 0); });
+}
+
+// Edit the title and artist of an imported song. Saved on the device.
+function openRenameSheet(song) {
+  const box = el('div', { class: 'sheet-box' });
+  box.appendChild(el('div', { class: 'sheet-handle' }));
+  box.appendChild(el('div', { class: 'sheet-title', text: i18n.t('editInfo'), style: { marginBottom: '0.6rem' } }));
+  const titleIn = el('input', { type: 'text', class: 'grow', value: song.title || '', maxlength: '120', placeholder: i18n.t('title'), 'aria-label': i18n.t('title') });
+  const artistIn = el('input', { type: 'text', class: 'grow', value: song.artist || '', maxlength: '120', placeholder: i18n.t('artist'), 'aria-label': i18n.t('artist') });
+  const f1 = el('label', { class: 'field' });
+  f1.appendChild(el('span', { text: i18n.t('title') }));
+  f1.appendChild(titleIn);
+  const f2 = el('label', { class: 'field' });
+  f2.appendChild(el('span', { text: i18n.t('artist') }));
+  f2.appendChild(artistIn);
+  box.appendChild(f1);
+  box.appendChild(f2);
+  const row = el('div', { class: 'row', style: { marginTop: '0.8rem', justifyContent: 'flex-end' } });
+  row.appendChild(el('button', { type: 'button', class: 'btn', text: i18n.t('close'), onClick: closeSheet }));
+  row.appendChild(el('button', { type: 'button', class: 'btn primary', id: 'lib-rename-save', text: i18n.t('save'), onClick: async () => {
+    const title = String(titleIn.value || '').trim();
+    if (!title) { showToast(i18n.t('titleRequired')); return; }
+    try {
+      await library.renameSong(song, title, artistIn.value);
+      selectedSong = library.getSongById(song.id) || song;
+      closeSheet();
+      await refreshLibrary();
+      showToast(i18n.t('saved'));
+    } catch (e) { showToast(i18n.t('invalidFile')); }
+  } }));
+  box.appendChild(row);
+  openSheet(box);
 }
 
 async function analyzeSong(song) {
@@ -1736,7 +1797,13 @@ async function doImport(files, tagRwandan, autoAnalyze) {
   dom.importProgressText.textContent = i18n.t('importDone') + ` (${res.added.length})`;
   if (res.failures.length) {
     dom.importFailures.appendChild(el('div', { text: i18n.t('importFailed') }));
-    res.failures.forEach((f) => dom.importFailures.appendChild(el('div', { text: '\u2022 ' + f.name })));
+    const reasons = {
+      unsupported: i18n.t('importUnsupported'),
+      decode: i18n.t('importDecodeFail'),
+      storage: i18n.t('importStorageFull'),
+      error: i18n.t('importError')
+    };
+    res.failures.forEach((f) => dom.importFailures.appendChild(el('div', { text: '\u2022 ' + f.name + ' \u2014 ' + (reasons[f.reason] || reasons.error) })));
   }
   await refreshLibrary();
   showToast(i18n.t('importDone'));
@@ -1852,7 +1919,7 @@ function buildSettings() {
   wrap.appendChild(el('div', { class: 'muted', style: { marginBottom: '0.4rem' }, text: i18n.t('neonNote') }));
   wrap.appendChild(rangeField(i18n.t('musicVolume'), settings.musicVolume, 0, 1, 0.05, (v) => { settings.musicVolume = v; audio.setMusicVolume(v); save(); }, true));
   wrap.appendChild(rangeField(i18n.t('effectsVolume'), settings.sfxVolume, 0, 1, 0.05, (v) => { settings.sfxVolume = v; audio.setSfxVolume(v); save(); }, true));
-  wrap.appendChild(rangeField(i18n.t('audioOffset'), settings.audioOffset, -400, 400, 5, (v) => { settings.audioOffset = v; save(); }));
+  wrap.appendChild(rangeField(i18n.t('audioOffset'), settings.audioOffset, -200, 800, 5, (v) => { settings.audioOffset = v; save(); }));
   wrap.appendChild(el('div', { class: 'muted', style: { marginTop: '-0.2rem', fontSize: 'var(--fs-caption)' }, text: i18n.t('audioOffsetHint') }));
 
   wrap.appendChild(toggleField(i18n.t('noFail'), settings.noFail, (v) => { settings.noFail = v; save(); }));
@@ -2326,6 +2393,12 @@ export function showResults(results, info = {}) {
   dom.resultsPanel.appendChild(el('div', { style: { textAlign: 'center', opacity: '0.75', marginBottom: '0.6rem' }, text: (results.song ? results.song.title : '') + '  •  ' + i18n.t(results.difficulty) }));
   dom.resultsPanel.appendChild(el('div', { class: 'result-note', text: i18n.t(results.fail ? 'mascotTryAgain' : 'mascotNice') }));
   celebrate(dom.resultsPanel, !!results.fail);
+  if (info.firstStar) {
+    const gold = el('div', { class: 'gold-star-pop' });
+    gold.appendChild(el('span', { class: 'gold-star-ico', text: '\u2605', 'aria-hidden': 'true' }));
+    gold.appendChild(el('span', { text: i18n.t('goldStarEarned') }));
+    dom.resultsPanel.appendChild(gold);
+  }
 
   // mascot reacts to the grade
   const moodInfo = moodFromResults(results);
@@ -2945,10 +3018,15 @@ async function shareSong(song) {
 
 /* ============ HUD ============ */
 function buildHud() {
-  // The playing board has no overlay controls. Pause is available with the
-  // keyboard shortcut on a computer, two fingers on a touch screen, and the
-  // game pauses itself when the app loses focus.
+  // One visible pause button on the board. Every other touch goes straight to
+  // the canvas (see #hud.active pointer-events rules).
   clear(dom.hud);
+  const btn = el('button', {
+    type: 'button', id: 'hud-pause', class: 'hud-btn', 'aria-label': i18n.t('pauseGame'),
+    html: '<svg viewBox="0 0 24 24" aria-hidden="true" width="22" height="22"><rect x="6" y="5" width="4" height="14" rx="1.2" fill="currentColor"/><rect x="14" y="5" width="4" height="14" rx="1.2" fill="currentColor"/></svg>',
+    onClick: (e) => { e.stopPropagation(); if (callbacks.onPauseRequest) callbacks.onPauseRequest(); }
+  });
+  dom.hud.appendChild(btn);
 }
 
 /* ============ editor open ============ */

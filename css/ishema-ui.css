@@ -3688,8 +3688,8 @@ html[data-mode] .isomero.lib .lib-select select {
 .isomero.lib .lib-act:focus-visible, .isomero.lib .lib-tool:focus-visible,
 .isomero.lib .lib-start:focus-visible, .isomero.lib .lib-share:focus-visible,
 .isomero.lib .lib-play:focus-visible, .isomero.lib .lib-heart:focus-visible { outline: 2px solid rgb(8, 101, 220); outline-offset: 2px; }
-.isomero.lib .lib-tools { display: flex; gap: 6px; }
-.isomero.lib .lib-tool { flex: 1 1 0; min-height: 36px; }
+.isomero.lib .lib-tools { display: flex; gap: 6px; flex-wrap: wrap; }
+.isomero.lib .lib-tool { flex: 1 1 42%; min-height: 36px; }
 
 .isomero.lib .lib-foot { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
 .isomero.lib .lib-goal {
@@ -4025,6 +4025,9 @@ body.reduce-fx[data-shell="on"] .screen.active > .home > :not(.home-notes) { ani
 
 /* profile card sits above the bottom navigation on shell pages
    (class set by openProfileCard, so older mobile browsers without :has() work) */
+body[data-shell="on"] .sheet-overlay {
+  padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px));
+}
 body[data-shell="on"] .sheet-overlay.profile-sheet { padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px)); }
 
 /* ===== Continuous music update: loading progress panel + low-fx mode ===== */
@@ -4066,3 +4069,44 @@ body[data-shell="on"] .sheet-overlay.profile-sheet { padding-bottom: calc(76px +
 body.ib-low-fx .bg-fx,
 body.ib-low-fx::before,
 body.ib-low-fx::after { display: none !important; }
+
+/* Gold star: earned the first time a song is completed with fewer than 3 misses. */
+.lib-gold-star {
+  color: var(--hex-ffcd50);
+  font-size: var(--fs-title);
+  line-height: 1;
+  text-shadow: 0 0 10px rgba(255, 205, 80, 0.75);
+  margin: 0 0.25rem;
+  flex: 0 0 auto;
+}
+.gold-star-pop {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  margin: 0.5rem auto 0;
+  padding: 0.35rem 0.9rem;
+  max-width: max-content;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--hex-ffcd50);
+  background: rgba(60, 40, 4, 0.85);
+  color: var(--hex-ffcd50);
+  font-size: var(--fs-small);
+  font-weight: 800;
+  animation: gold-star-in 0.6s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+.gold-star-ico {
+  font-size: var(--fs-title);
+  line-height: 1;
+  animation: gold-star-spin 1s ease-out both;
+}
+@keyframes gold-star-in {
+  from { opacity: 0; transform: scale(0.5) translateY(8px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+@keyframes gold-star-spin {
+  from { transform: rotate(-180deg) scale(0.4); }
+  to { transform: rotate(0deg) scale(1); }
+}
+body.reduce-fx .gold-star-pop,
+body.reduce-fx .gold-star-ico { animation: none; }

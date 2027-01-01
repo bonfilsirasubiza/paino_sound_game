@@ -1,10 +1,10 @@
 import { C } from './tokens.js';
 // ---------------------------------------------------------------------------
 // Artist cards (docs/04) + the "Hanga indirimbo yawe" partnership info.
-// Data only: every card is derived from the bundled original songs. No audio.
+// Data only: every card is built from the songs in the player's library.
 // ---------------------------------------------------------------------------
 
-import { DEMO_CONFIGS } from './audio.js';
+import * as library from './library.js';
 import { CONFIG } from './config.js';
 
 // Short, original blurbs per artist. Kept in one place so a real label can
@@ -29,14 +29,15 @@ export const PARTNER_INFO = {
   pitchEn: 'Are you an artist or a rights holder? Write to us to feature your music in the game. We share revenue 50/50.'
 };
 
-/** Build one card per artist, listing their bundled songs. */
+/** Build one card per artist from the imported library songs. */
 export function getArtistCards() {
   const map = new Map();
-  DEMO_CONFIGS.forEach((cfg, i) => {
-    if (!map.has(cfg.artist)) {
-      const bio = BIOS[cfg.artist] || { style: cfg.genre, color: C.hex546e7a, note: 'Rwandan music artist.' };
-      map.set(cfg.artist, {
-        name: cfg.artist,
+  for (const song of library.getLibrary()) {
+    const artist = song.artist || 'Unknown';
+    if (!map.has(artist)) {
+      const bio = BIOS[artist] || { style: song.genre || 'Other', color: C.hex546e7a, note: 'Artist in your library.' };
+      map.set(artist, {
+        name: artist,
         style: bio.style,
         color: bio.color,
         bio: bio.note,
@@ -44,10 +45,10 @@ export function getArtistCards() {
         songCount: 0
       });
     }
-    const card = map.get(cfg.artist);
-    card.songs.push({ id: 'demo_' + cfg.id, title: cfg.title, index: i, genre: cfg.genre, bpm: cfg.bpm });
+    const card = map.get(artist);
+    card.songs.push({ id: song.id, title: song.title, genre: song.genre, bpm: song.bpm });
     card.songCount = card.songs.length;
-  });
+  }
   return Array.from(map.values()).sort((a, b) => b.songCount - a.songCount);
 }
 

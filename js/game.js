@@ -11,11 +11,13 @@ import { applyMissRule, MAX_CHANCES } from './three-chance.js';
 // Seconds of countdown before the song starts (the song is already decoded).
 export const COUNTDOWN_SECONDS = 3.0;
 
+// One hit window for every difficulty: 150 ms before or after the beat.
+// Earlier taps do nothing; later taps miss.
 export const DIFF_SETTINGS = {
-  easy:   { windowScale: 1.45, drain: 0.45, speedMul: 0.85, rockGain: 1.4, label: 'Easy' },
-  normal: { windowScale: 1.2,  drain: 0.75, speedMul: 1.0,  rockGain: 1.15, label: 'Normal' },
-  hard:   { windowScale: 1.0,  drain: 1.05, speedMul: 1.15, rockGain: 1.0,  label: 'Hard' },
-  expert: { windowScale: 0.85, drain: 1.45, speedMul: 1.3,  rockGain: 0.9,  label: 'Expert' }
+  easy:   { windowScale: 1.0, drain: 0.45, speedMul: 0.85, rockGain: 1.4, label: 'Easy' },
+  normal: { windowScale: 1.0, drain: 0.75, speedMul: 1.0,  rockGain: 1.15, label: 'Normal' },
+  hard:   { windowScale: 1.0, drain: 1.05, speedMul: 1.15, rockGain: 1.0,  label: 'Hard' },
+  expert: { windowScale: 1.0, drain: 1.45, speedMul: 1.3,  rockGain: 0.9,  label: 'Expert' }
 };
 
 // Project hit windows (seconds, before difficulty scaling). The difficulty
@@ -283,8 +285,11 @@ function applyHit(event) {
     s.starPower = Math.min(100, s.starPower + add);
   }
 
-  s.judgePops.push({ rating, time: s.songTime, lane: event.lane });
-  if (s.judgePops.length > 12) s.judgePops.shift();
+  // A long tile shows "Perfect" when the hold completes, not on the press.
+  if (!(event.tile && event.tile.hold)) {
+    s.judgePops.push({ rating, time: s.songTime, lane: event.lane });
+    if (s.judgePops.length > 12) s.judgePops.shift();
+  }
   s.hitFlash = 1;
   if (s.settings.screenShake) s.shake = Math.min(6, s.shake + 3);
   if (callbacks && callbacks.onHit) callbacks.onHit(event.lane, rating);
@@ -322,8 +327,14 @@ function handleEvents(events) {
       // Missed tile or wrong lane: one heart, combo reset. The music keeps
       // playing from the same buffer source without any change.
       applyMiss(ev);
+    } else if (ev.type === 'holdComplete') {
+      // Long tile completed while held: show "Perfect" now. The score was
+      // already added on the press.
+      s.judgePops.push({ rating: 'perfect', time: s.songTime, lane: ev.lane });
+      if (s.judgePops.length > 12) s.judgePops.shift();
+      s.hitFlash = 1;
+      if (callbacks && callbacks.onHit) callbacks.onHit(ev.lane, 'perfect');
     }
-    // holdComplete: scores were already added on the press.
   }
   syncActive();
 }

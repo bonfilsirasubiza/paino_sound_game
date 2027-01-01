@@ -856,6 +856,12 @@ function drawOneNeonTile(g, s, reduce, info, tile, eng) {
   const boardH = metrics.boardH;
   const fullH = metrics.height;
   const holding = !!(tile.hold && tile.holding);
+  // A tapped tile hides at once; its melt effect is drawn separately for
+  // about 200 ms. A missed tile leaves the board at once, and a completed
+  // hold tile is finished.
+  if (tile.missed) return;
+  if (tile.hit && !tile.hold) return;
+  if (tile.hold && tile.holdDone) return;
   let th, top, bottom, alpha;
   if (holding) {
     // Held tile stays pinned at the hit line while its tail drains.
@@ -1039,16 +1045,91 @@ function drawOneNeonTile(g, s, reduce, info, tile, eng) {
     ctx.arc(cx, top + Math.min(20, Math.max(9, th * 0.12)), 3.4, 0, Math.PI * 2);
     ctx.fill();
   }
-  // held tile: bright lock bar at the hit line
-  if (holding) {
-    ctx.shadowBlur = reduce ? 0 : 22 + pulse * 10;
-    ctx.shadowColor = color;
-    ctx.fillStyle = C.hexffffff;
-    roundRect(ctx, x + 6, bottom - 9, tw - 12, 5, 2.5);
+  ctx.restore();
+  ctx.restore();
+}
+
+// Melt effect for a correct press: the tile stretches, drips and fades out in
+// about 200 ms, then it is hidden. Drawn on top of the board while the clock
+// runs, so pausing freezes it too.
+function drawNeonMelt(g, s, reduce) {
+  const t = s.songTime;
+  const MELT = 0.2;
+  for (const p of s.judgePops) {
+    if (p.rating === 'miss') continue;
+    const age = t - p.time;
+    if (!(age >= 0 && age < MELT)) continue;
+    const k = age / MELT;
+    const lane = Math.max(0, Math.min(laneCount - 1, p.lane));
+    const tw = g.laneW - 16;
+    const cx = neonLaneCenter(g, lane);
+    const h = Math.min(g.hitLineY - g.boardTop, Math.max(70, UI.tile.heightPct * g.H));
+    const th = h * (1 + k * 0.45);
+    const bottom = g.hitLineY + k * 22;
+    const top = bottom - th;
+    const rad = Math.min(22, tw * 0.24, th * 0.45);
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, 1 - k);
+    const grad = ctx.createLinearGradient(0, top, 0, bottom);
+    grad.addColorStop(0, NEON_TOP[lane]);
+    grad.addColorStop(0.52, NEON_EDGE[lane]);
+    grad.addColorStop(1, NEON_BOTTOM[lane]);
+    if (!reduce) { ctx.shadowBlur = 20; ctx.shadowColor = NEON_EDGE[lane]; }
+    ctx.fillStyle = grad;
+    roundRect(ctx, cx - tw / 2, top, tw, th, rad);
     ctx.fill();
     ctx.shadowBlur = 0;
+    // white side borders only, no bottom line
+    ctx.strokeStyle = C.hexffffff;
+    ctx.lineWidth = 3;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(cx - tw / 2 + 1.5, top + rad);
+    ctx.lineTo(cx - tw / 2 + 1.5, bottom - rad);
+    ctx.moveTo(cx + tw / 2 - 1.5, top + rad);
+    ctx.lineTo(cx + tw / 2 - 1.5, bottom - rad);
+    ctx.stroke();
+    // drips falling below the melting tile
+    ctx.fillStyle = C.hexffffff;
+    for (let i = 0; i < 3; i++) {
+      const dx = cx + (i - 1) * tw * 0.28;
+      ctx.beginPath();
+      ctx.ellipse(dx, bottom + k * (22 + i * 10), 3.2, 5 + k * 6, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
   }
-  ctx.restore();
+}
+
+// Short judge text: "Perfect" on a correct press, "Miss" on a miss.
+function drawNeonJudge(g, s, reduce) {
+  const t = s.songTime;
+  let latest = null;
+  for (const p of s.judgePops) {
+    const age = t - p.time;
+    if (age >= 0 && age < 0.65) latest = p;
+  }
+  if (!latest) return;
+  const age = t - latest.time;
+  const k = age / 0.65;
+  const miss = latest.rating === 'miss';
+  const txt = miss ? 'Miss' : 'Perfect';
+  const scale = age < 0.12 ? 1.25 - 0.25 * (age / 0.12) : 1;
+  const alpha = k > 0.6 ? Math.max(0, 1 - (k - 0.6) / 0.4) : Math.min(1, 0.4 + age / 0.08);
+  ctx.save();
+  ctx.translate(g.centerX, g.hitLineY - Math.max(96, g.H * 0.15));
+  ctx.scale(scale, scale);
+  ctx.globalAlpha = alpha;
+  const size = Math.round(Math.min(52, Math.max(34, W * 0.105)));
+  ctx.font = 'italic 900 ' + size + 'px "Outfit", system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineWidth = 5;
+  ctx.strokeStyle = 'rgba(10,6,30,0.85)';
+  ctx.strokeText(txt, 0, 0);
+  if (!reduce) { ctx.shadowBlur = 20; ctx.shadowColor = miss ? C.hexff5f6e : C.hexffffff; }
+  ctx.fillStyle = miss ? UI.colors.miss : C.hexffffff;
+  ctx.fillText(txt, 0, 0);
   ctx.restore();
 }
 
@@ -1482,10 +1563,16 @@ export function draw(gameState, dt = 0.016) {
   if (playing && s.phase !== 'results') {
     // No visible hit line and no hit burst: the tap timing stays invisible.
     // No tile covers the 3-2-1 countdown.
-    if (s.phase !== 'countdown') drawNeonTile(g, s, reduce, info);
+    if (s.phase !== 'countdown') {
+      drawNeonTile(g, s, reduce, info);
+      drawNeonMelt(g, s, reduce);
+    }
     particles.draw(ctx);
     if (s.phase === 'countdown') drawNeonCountdown(g, s, reduce, info);
-    if (s.phase === 'playing') drawChanceNotice(g, s, reduce);
+    if (s.phase === 'playing') {
+      drawNeonJudge(g, s, reduce);
+      drawChanceNotice(g, s, reduce);
+    }
     if (s.phase === 'paused') drawPausedOverlay(g, s);
   } else {
     particles.draw(ctx);
@@ -1949,7 +2036,8 @@ function drawTiles(g, s, e, reduce) {
   ctx.restore();
 }
 
-const RATING_TEXT = { perfect: 'Perfect', great: 'Great', good: 'Good', miss: 'Miss' };
+// Every correct press shows "Perfect"; a miss shows "Miss".
+const RATING_TEXT = { perfect: 'Perfect', great: 'Perfect', good: 'Perfect', miss: 'Miss' };
 const RATING_COL = { perfect: UI.colors.perfect, great: UI.colors.great, good: UI.colors.good, miss: UI.colors.miss };
 
 function drawHitRipples(g, s, e, reduce) {

@@ -1,6 +1,6 @@
 {
   "name": "ishema-piano-beatz",
-  "version": "2.8.0",
+  "version": "2.9.0",
   "private": true,
   "type": "module",
   "description": "ISHEMA Piano Beatz - static HTML/CSS/ES-module rhythm game. No bundler and no runtime dependencies.",
