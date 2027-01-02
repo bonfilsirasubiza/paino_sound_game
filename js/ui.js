@@ -737,6 +737,30 @@ function resizeProfilePhoto(file) {
   });
 }
 
+// Board photo for the playing board: keep the full picture, limit the longest
+// side so the image stays small enough to store on the device.
+function resizeBoardPhoto(file) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const maxSide = 1100;
+        const sc = Math.min(1, maxSide / Math.max(img.width, img.height) || 1);
+        const cv = document.createElement('canvas');
+        cv.width = Math.max(1, Math.round(img.width * sc));
+        cv.height = Math.max(1, Math.round(img.height * sc));
+        const c2 = cv.getContext('2d');
+        c2.drawImage(img, 0, 0, cv.width, cv.height);
+        URL.revokeObjectURL(url);
+        resolve(cv.toDataURL('image/jpeg', 0.82));
+      } catch (e) { URL.revokeObjectURL(url); reject(e); }
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('image')); };
+    img.src = url;
+  });
+}
+
 // Online image link for the profile picture. The same circle avatar is shown on
 // Home, Library and Profile, so the link applies to those three places.
 function avatarLinkRow() {
@@ -1997,6 +2021,37 @@ function buildSettings() {
   bgRow.appendChild(bgBtns);
   wrap.appendChild(bgRow);
 
+  // board photo shown inside the lane board while playing
+  const bpRow = el('div', { class: 'row', style: { marginTop: '0.4rem', flexWrap: 'wrap' } });
+  bpRow.appendChild(el('span', { text: i18n.t('boardPhoto') }));
+  const bpInput = el('input', { type: 'file', accept: 'image/*', style: { display: 'none' } });
+  bpInput.addEventListener('change', async (e) => {
+    const f = e.target.files && e.target.files[0];
+    bpInput.value = '';
+    if (!f) return;
+    try {
+      const dataUrl = await resizeBoardPhoto(f);
+      progress.setBoardPhoto(dataUrl);
+      if (callbacks.onBoardPhotoChange) callbacks.onBoardPhotoChange(dataUrl);
+      showToast(i18n.t('photoSaved'));
+      buildSettings();
+    } catch (err) { showToast(i18n.t('photoInvalid')); }
+  });
+  bpRow.appendChild(bpInput);
+  bpRow.appendChild(el('button', { class: 'btn small', text: i18n.t('choosePhoto'), onClick: () => bpInput.click() }));
+  if (progress.getBoardPhoto()) {
+    bpRow.appendChild(el('button', {
+      class: 'btn small', text: i18n.t('useDefaultPhoto'),
+      onClick: () => {
+        progress.setBoardPhoto(null);
+        if (callbacks.onBoardPhotoChange) callbacks.onBoardPhotoChange(null);
+        showToast(i18n.t('photoSaved'));
+        buildSettings();
+      }
+    }));
+  }
+  wrap.appendChild(bpRow);
+
 
 
   // ---- appearance (personal look) ----
@@ -2444,6 +2499,9 @@ export function showResults(results, info = {}) {
   let starStr = '';
   for (let i = 0; i < 5; i++) starStr += i < results.stars ? '\u2605' : '\u2606';
   dom.resultsPanel.appendChild(el('div', { class: 'stars', style: { color: C.hexf9e300 }, text: starStr }));
+  if (results.level) dom.resultsPanel.appendChild(el('div', { class: 'mode-tag', text: i18n.t('level') + ' ' + results.level }));
+  if (info.leveledUp) dom.resultsPanel.appendChild(el('div', { class: 'newbest', text: i18n.t('levelUp', { n: info.nextLevel }) }));
+  else if (info.maxed) dom.resultsPanel.appendChild(el('div', { class: 'mode-tag', text: i18n.t('maxLevel') }));
   if (info.isBest) dom.resultsPanel.appendChild(el('div', { class: 'newbest', text: '\u2b50 ' + i18n.t('newBest') }));
   if (info.coinsEarned) {
     dom.resultsPanel.appendChild(el('div', { class: 'coin-earned', text: '\u25C9 +' + info.coinsEarned + ' ' + i18n.t('coins') }));
@@ -2467,7 +2525,11 @@ export function showResults(results, info = {}) {
   dom.resultsPanel.appendChild(grid);
 
   const btns = el('div', { class: 'row', style: { marginTop: '1.2rem', justifyContent: 'center' } });
-  btns.appendChild(el('button', { class: 'btn primary', text: i18n.t('retry'), onClick: () => callbacks.onRetry && callbacks.onRetry() }));
+  if (info.leveledUp) {
+    // The completed song unlocked the next level: play the same song faster.
+    btns.appendChild(el('button', { class: 'btn primary', text: i18n.t('nextLevel') + ' (' + i18n.t('level') + ' ' + info.nextLevel + ') \u2192', onClick: () => callbacks.onRetry && callbacks.onRetry() }));
+  }
+  btns.appendChild(el('button', { class: 'btn' + (info.leveledUp ? '' : ' primary'), text: i18n.t('retry'), onClick: () => callbacks.onRetry && callbacks.onRetry() }));
   if (info.hasPlaylist) btns.appendChild(el('button', { class: 'btn', text: i18n.t('next') + ' \u2192', onClick: () => callbacks.onNext && callbacks.onNext() }));
   btns.appendChild(el('button', { class: 'btn', text: i18n.t('leaderboard'), onClick: () => { buildLeaderboard('results'); showScreen('menu-leaderboard'); } }));
   btns.appendChild(el('button', { class: 'btn', text: i18n.t('menu'), onClick: () => callbacks.onMenu && callbacks.onMenu() }));

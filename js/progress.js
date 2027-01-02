@@ -48,8 +48,13 @@ const DEFAULT = {
   moodDay: null,             // day stamp of that choice (prompt at most 1x/day)
   ratings: {},               // per-song personal rating (1-5)
   goldStars: {},             // songId -> time it was first completed (replays keep the first)
+  songLevels: {},            // songId -> highest unlocked level (faster tiles per level)
+  boardPhoto: null,          // optional player photo shown inside the lane board
   lastSongId: null           // most recently played song (Home "Continue")
 };
+
+// Highest level a song can reach. Each level makes the tiles move faster.
+export const MAX_SONG_LEVEL = 10;
 
 const RANKS = ['Beginner', 'Performer', 'Star', 'Idol', 'Legend'];
 
@@ -212,6 +217,35 @@ export function awardGoldStar(songId) {
   save();
   recordEvent('gold_star', { songId });
   return true;
+}
+
+// Per-song level. Level 1 is the base speed. Completing the song unlocks the
+// next level for that song only; a new player starts again at level 1.
+export function getSongLevel(songId) {
+  const p = load();
+  const lv = p.songLevels && songId ? Number(p.songLevels[songId]) : 1;
+  return Math.max(1, Math.min(MAX_SONG_LEVEL, Math.round(lv) || 1));
+}
+
+export function completeSongLevel(songId) {
+  const cur = getSongLevel(songId);
+  if (!songId) return { level: cur, leveledUp: false, maxed: cur >= MAX_SONG_LEVEL };
+  if (cur >= MAX_SONG_LEVEL) return { level: cur, leveledUp: false, maxed: true };
+  const p = load();
+  p.songLevels = p.songLevels || {};
+  const next = cur + 1;
+  p.songLevels[songId] = next;
+  save();
+  return { level: next, leveledUp: true, maxed: next >= MAX_SONG_LEVEL };
+}
+
+// Player photo for the playing board (data URL), stored on this device.
+export function getBoardPhoto() { return load().boardPhoto || null; }
+export function setBoardPhoto(dataUrl) {
+  const p = load();
+  p.boardPhoto = dataUrl || null;
+  save();
+  return p.boardPhoto;
 }
 
 export function getGoldStarCount() {

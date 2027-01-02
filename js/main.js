@@ -195,7 +195,8 @@ async function handleStartGame({ song, difficulty, playlist: pl, index = 0 }) {
         // Misses stay silent; the song continues.
       }
     });
-    game.startSong(song, diff, chart, settings, { autoplay, buffer, exitFraction: render.exitFraction() });
+    const level = progress.getSongLevel ? progress.getSongLevel(song.id) : 1;
+    game.startSong(song, diff, chart, settings, { autoplay, buffer, exitFraction: render.exitFraction(), level });
     game.setBufferHandle(buffer);
     progress.setLastSong(song.id);
     ui.showLoading(false);
@@ -216,10 +217,21 @@ async function handleEnd(results) {
   if (!results.fail && results.miss < 3 && results.song && results.song.id) {
     try { firstStar = progress.awardGoldStar(results.song.id); } catch (e) { firstStar = false; }
   }
+  // Completing the song unlocks the next level for that song: the tiles move
+  // faster on the next run.
+  let leveledUp = false, nextLevel = results.level || 1, maxed = false;
+  if (!results.fail && results.song && results.song.id && progress.completeSongLevel) {
+    try {
+      const lv = progress.completeSongLevel(results.song.id);
+      leveledUp = lv.leveledUp;
+      nextLevel = lv.level;
+      maxed = !!lv.maxed;
+    } catch (e) { /* keep the run result */ }
+  }
   // Score upload runs in the background. If the server is unavailable the
   // result stays in a retry queue (see js/score-sync.js).
   scoreSync.submit(results);
-  ui.showResults(results, { isBest, hasPlaylist: !!(playlist && playlist.length > 1), coinsEarned, firstStar });
+  ui.showResults(results, { isBest, hasPlaylist: !!(playlist && playlist.length > 1), coinsEarned, firstStar, leveledUp, nextLevel, maxed });
   ui.goResults();
 }
 
@@ -273,6 +285,9 @@ function mainLoop(ts) {
     if (s.phase === 'playing' || s.phase === 'countdown') {
       game.update(dt);
       input.pollGamepad();
+      input.pollHover(s.phase === 'playing');
+    } else {
+      input.pollHover(false);
     }
     render.draw(s, dt);
   } else {
@@ -327,6 +342,7 @@ async function init() {
   settings = loadSettings();
   const canvas = document.getElementById('gameCanvas');
   render.init(canvas);
+  render.setBoardPhoto(progress.getBoardPhoto && progress.getBoardPhoto());
   render.setTouchMode(input.isTouchDevice());
   applySettings();
   appearance.watch();
@@ -339,6 +355,7 @@ async function init() {
     onLanguageChange: rebuildForLang,
     onThemeChange: (t) => { render.setTheme(t); document.body.classList.toggle('theme-rwanda', t === 'rwanda'); },
     onBoardBgChange: (v) => { render.setBoardBg(v); },
+    onBoardPhotoChange: (src) => { render.setBoardPhoto(src); },
     onQualityChange: () => { applyQuality(); },
     startGame: handleStartGame,
     openEditor: openEditorFor,

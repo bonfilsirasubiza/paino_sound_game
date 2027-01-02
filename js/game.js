@@ -22,6 +22,14 @@ export const DIFF_SETTINGS = {
   expert: { windowScale: 1.0, drain: 1.45, speedMul: 1.6,  travelScale: 0.8,  rockGain: 0.9,  label: 'Expert' }
 };
 
+// Song levels: after a player completes a song, the next level moves the
+// tiles faster for that song. Level 1 is the base speed; each level adds 10%.
+export const MAX_SONG_LEVEL = 10;
+export function levelSpeedFor(level) {
+  const l = Math.max(1, Math.min(MAX_SONG_LEVEL, Math.round(Number(level) || 1)));
+  return 1 + 0.1 * (l - 1);
+}
+
 // Project hit windows (seconds, before difficulty scaling). The difficulty
 // scale from DIFF_SETTINGS is kept, exactly as the game used before.
 const BASE_WINDOWS = {
@@ -43,6 +51,8 @@ export function createState() {
     phase: 'idle', // idle | countdown | playing | paused | results
     song: null,
     difficulty: 'normal',
+    level: 1,
+    levelSpeed: 1,
     chart: null,
     settings: {},
     autoplay: false,
@@ -106,7 +116,7 @@ export function isActive() {
 export function initGame(cb) {
   callbacks = cb;
   input.initInput({
-    onLaneDown: (lane) => onLaneDown(lane),
+    onLaneDown: (lane, hover) => onLaneDown(lane, hover),
     onLaneUp: (lane) => onLaneUp(lane),
     onStar: () => activateStar(),
     onPause: () => { if (callbacks && callbacks.onPauseRequest) callbacks.onPauseRequest(); }
@@ -140,6 +150,8 @@ export function startSong(song, difficulty, chart, settings, opts = {}) {
   state.firstBeatOffset = timing.offset;
   state.timing = timing;
   state.diffSettings = DIFF_SETTINGS[diff];
+  state.level = Math.max(1, Math.min(MAX_SONG_LEVEL, Math.round(Number(opts.level) || 1)));
+  state.levelSpeed = levelSpeedFor(state.level);
   state.laneCount = NEON_LANES;
   state.boardStyle = 'neon';
   state.laneFlash = new Array(NEON_LANES).fill(0);
@@ -172,7 +184,7 @@ export function startSong(song, difficulty, chart, settings, opts = {}) {
     rng: opts.rng || Math.random,
     maxTargetTime: state.duration > 0 ? state.duration : undefined,
     exitFraction: opts.exitFraction,
-    travelScale: state.diffSettings.travelScale
+    travelScale: state.diffSettings.travelScale / state.levelSpeed
   });
   state.engine.mount();
 
@@ -198,7 +210,7 @@ export function restart() {
   const s = state;
   if (!s) return;
   startSong(s.song, s.difficulty, s.sourceChart || s.chart, s.settings, {
-    autoplay: s.autoplay, buffer: s._buf
+    autoplay: s.autoplay, buffer: s._buf, level: s.level
   });
 }
 
@@ -393,13 +405,15 @@ export function update(dt) {
   if (s.duration && t >= s.duration && !(s.engine && s.engine.active)) finishSong();
 }
 
-function onLaneDown(lane) {
+function onLaneDown(lane, hover) {
   const s = state;
   if (!s || s.phase !== 'playing') return;
   if (!Number.isInteger(lane) || lane < 0 || lane >= NEON_LANES) return;
   s.laneFlash[lane] = 1;
   if (s.autoplay) return;
-  const res = s.engine.press(lane, s.songTime);
+  // A hold tile already held by the pointer keeps going; no new press.
+  if (hover && s.engine.active && s.engine.active.hold && s.engine.active.holding) return;
+  const res = s.engine.press(lane, s.songTime, hover ? { hover: true } : undefined);
   handleEvents(res.events);
   if (shouldFail()) { failSong(); return; }
   if (s.phase !== 'playing') return;
@@ -489,6 +503,8 @@ export function buildResults() {
   return {
     song: s.song,
     difficulty: s.difficulty,
+    level: s.level || 1,
+    levelSpeed: s.levelSpeed || 1,
     score,
     accuracy: +accuracy.toFixed(2),
     maxCombo: s.maxCombo,

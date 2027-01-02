@@ -322,7 +322,7 @@ export function createNeonEngine(opts = {}) {
     return 'good';
   }
 
-  function press(lane, now) {
+  function press(lane, now, opts) {
     const out = { events: [], judgement: null };
     if (!mounted || paused) return out;
     const t = Number(now);
@@ -356,6 +356,23 @@ export function createNeonEngine(opts = {}) {
         return out;
       }
       out.judgement = { type: 'stray', lane: l, tile, offsetMs: delta * 1000, rating: null };
+      return out;
+    }
+    if (opts && opts.hover) {
+      // Hover play: the pointer is on the tile, so the hit is always Perfect,
+      // even while the tile is still moving down the board.
+      const hoverRating = 'perfect';
+      tile.rating = hoverRating;
+      tile.pressTime = t;
+      if (!tile.hold) hits++;
+      const hoverHit = {
+        type: 'hit', rating: hoverRating, lane: tile.lane, tile,
+        offsetMs: delta * 1000, absOffsetMs: Math.abs(delta) * 1000
+      };
+      out.judgement = hoverHit;
+      out.events.push(hoverHit);
+      tile.hit = true;
+      if (tile.hold) tile.holding = true;
       return out;
     }
     const abs = Math.abs(delta);

@@ -458,7 +458,12 @@ const translations = {
     goldStar: 'Gold star',
     goldStarEarned: 'Gold star earned! First time completed.',
     pauseGame: 'Pause',
-    tapHint: 'Tap the moving tile on the beat'
+    tapHint: 'Hover the moving tile to hit it',
+    musicProgress: 'Music',
+    levelUp: 'Level up! Level {n} starts with faster tiles.',
+    nextLevel: 'Next level',
+    maxLevel: 'Top level reached for this song',
+    boardPhoto: 'Board photo'
   }
 };
 

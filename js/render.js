@@ -76,6 +76,27 @@ function ensureBoardImg() {
   })();
 }
 
+// Board photo chosen in Settings → Board photo. It is shown inside the lane
+// board while playing. Pass null to go back to the bundled default image.
+export function setBoardPhoto(src) {
+  if (!src) {
+    boardImg = null;
+    boardImgTried = false;
+    photoImg = null;
+    photoTried = false;
+    ensureBoardImg();
+    ensurePhotoImg();
+    return;
+  }
+  if (typeof Image === 'undefined') return;
+  try {
+    const img = new Image();
+    img.onload = () => { if (img.width) boardImg = img; };
+    img.onerror = () => {};
+    img.src = src;
+  } catch (e) { /* keep the current image */ }
+}
+
 // The dimmed photo of a person behind the grid (section B).
 function ensurePhotoImg() {
   if (photoTried) return;
@@ -541,26 +562,31 @@ function drawNeonBackdrop(g, s, reduce) {
     ctx.fillRect(0, 0, W, H);
   }
 
-  // artist photo, dimmed and tinted, behind the lanes
+  // Board photo, drawn inside the lane board where the tiles move. The image
+  // is cover-fitted to the board and gets a light wash so tiles stay readable.
   const art = (!vid && boardImg && boardImg.width) ? boardImg : (!vid && photoImg && photoImg.width ? photoImg : null);
+  const boardTop = g.boardTop;
+  const boardH = Math.max(1, g.hitLineY - g.boardTop);
   if (art) {
-    const sc = Math.max(W / art.width, H / art.height);
+    const sc = Math.max(W / art.width, boardH / art.height);
     const iw = art.width * sc, ih = art.height * sc;
     ctx.save();
-    ctx.globalAlpha = 0.44;
-    ctx.drawImage(art, (W - iw) / 2, (H - ih) * 0.42, iw, ih);
-    ctx.restore();
-    // cool violet wash keeps the lanes readable even on bright photos
-    ctx.fillStyle = 'rgba(15,8,52,0.42)';
-    ctx.fillRect(0, 0, W, H);
-    const fade = ctx.createLinearGradient(0, 0, 0, H);
-    fade.addColorStop(0, 'rgba(8,4,30,0.74)');
-    fade.addColorStop(0.22, 'rgba(8,4,30,0.14)');
-    fade.addColorStop(0.58, 'rgba(8,4,30,0.24)');
-    fade.addColorStop(0.8, 'rgba(8,4,30,0.64)');
-    fade.addColorStop(1, 'rgba(5,3,12,0.94)');
+    ctx.beginPath();
+    ctx.rect(0, boardTop, W, boardH);
+    ctx.clip();
+    ctx.globalAlpha = 0.72;
+    ctx.drawImage(art, (W - iw) / 2, boardTop + (boardH - ih) / 2, iw, ih);
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = 'rgba(12,6,40,0.38)';
+    ctx.fillRect(0, boardTop, W, boardH);
+    const fade = ctx.createLinearGradient(0, boardTop, 0, g.hitLineY);
+    fade.addColorStop(0, 'rgba(8,4,30,0.55)');
+    fade.addColorStop(0.25, 'rgba(8,4,30,0.05)');
+    fade.addColorStop(0.75, 'rgba(8,4,30,0.08)');
+    fade.addColorStop(1, 'rgba(8,4,30,0.62)');
     ctx.fillStyle = fade;
-    ctx.fillRect(0, 0, W, H);
+    ctx.fillRect(0, boardTop, W, boardH);
+    ctx.restore();
   }
 
   // equal lane columns (slightly different shade so the 4 lanes read clearly)
@@ -895,8 +921,10 @@ function drawOneNeonTile(g, s, reduce, info, tile, eng) {
   const tw = g.laneW - 16;
   const cx = neonLaneCenter(g, tile.lane);
   const x = cx - tw / 2;
-  // Touch target: the moving tile with a generous margin for a finger, only
+  // Hover target: the moving tile with a generous margin for a finger, only
   // while this tile can still be hit (not after a hit, miss or late window).
+  // While a long tile is held, its whole lane column stays a hover target so
+  // the hold continues while the pointer rests in that lane.
   if (!tile.hit && !tile.missed && !tile.lateClosed && !(tile.hold && tile.holding)) {
     activeTileRect = {
       lane: tile.lane,
@@ -904,6 +932,14 @@ function drawOneNeonTile(g, s, reduce, info, tile, eng) {
       right: x + tw + 16,
       top: top - Math.max(22, th * 0.12),
       bottom: Math.max(0, Math.min(H, bottom + Math.max(26, th * 0.12)))
+    };
+  } else if (tile.hold && tile.holding) {
+    activeTileRect = {
+      lane: tile.lane,
+      left: cx - g.laneW / 2,
+      right: cx + g.laneW / 2,
+      top: g.boardTop,
+      bottom: H
     };
   }
   const color = NEON_EDGE[tile.lane];
@@ -1467,6 +1503,85 @@ function drawNeonHUD(g, s, reduce, info) {
   ctx.restore();
 }
 
+// Music progress bar at the top of the playing board. The bar shows how far
+// the music has reached. Five stars sit on the line: each star turns gold when
+// the music reaches it, and all five are gold when the song completes.
+function drawNeonMusicProgress(g, s, reduce) {
+  if (!s) return;
+  const x0 = 22, x1 = W - 22;
+  const span = x1 - x0;
+  const y = g.safeTop + Math.max(18, H * 0.028);
+  const h = 7;
+  const p = Math.max(0, Math.min(1, s.progress || 0));
+  const STARS = 5;
+  const level = s.level || 1;
+  ctx.save();
+  // small label under the bar: music name, level and percent reached
+  ctx.font = '800 10px "Outfit", system-ui, sans-serif';
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'left';
+  ctx.fillStyle = C.hexffffff;
+  if (!reduce) { ctx.shadowBlur = 8; ctx.shadowColor = 'rgba(255,45,206,0.7)'; }
+  ctx.fillText('\u266A ' + i18n.t('musicProgress') + '  \u00B7  ' + i18n.t('level').toUpperCase() + ' ' + level, x0, y + 18);
+  ctx.textAlign = 'right';
+  ctx.fillStyle = C.hex22d3ee;
+  ctx.fillText(Math.round(p * 100) + '%', x1, y + 18);
+  ctx.shadowBlur = 0;
+  // track
+  ctx.fillStyle = 'rgba(10,6,36,0.72)';
+  roundRect(ctx, x0, y - h / 2, span, h, h / 2);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+  ctx.lineWidth = 1;
+  roundRect(ctx, x0, y - h / 2, span, h, h / 2);
+  ctx.stroke();
+  // fill
+  if (p > 0) {
+    ctx.save();
+    ctx.beginPath();
+    roundRect(ctx, x0, y - h / 2, Math.max(h, span * p), h, h / 2);
+    ctx.clip();
+    const grad = ctx.createLinearGradient(x0, 0, x1, 0);
+    grad.addColorStop(0, C.hexff2dce);
+    grad.addColorStop(0.5, C.hexa855f7);
+    grad.addColorStop(1, C.hex22d3ee);
+    ctx.fillStyle = grad;
+    if (!reduce) { ctx.shadowBlur = 12; ctx.shadowColor = C.hexff2dce; }
+    ctx.fillRect(x0, y - h / 2, span * p, h);
+    ctx.restore();
+  }
+  // five stars on the line; each star turns gold when the music reaches it
+  for (let i = 0; i < STARS; i++) {
+    const fx = x0 + span * ((i + 1) / STARS);
+    const earned = p + 0.0001 >= (i + 1) / STARS;
+    const pulse = earned && !reduce ? 1 + 0.12 * Math.sin(performance.now() / 220 + i) : 1;
+    ctx.save();
+    ctx.translate(fx, y);
+    ctx.scale(pulse, pulse);
+    if (earned) {
+      if (!reduce) { ctx.shadowBlur = 10; ctx.shadowColor = C.hexffcd50; }
+      ctx.fillStyle = C.hexffcd50;
+      starPath(ctx, 0, 0, 10.5, 4.6);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.strokeStyle = C.hexffffff;
+      ctx.lineWidth = 1;
+      starPath(ctx, 0, 0, 10.5, 4.6);
+      ctx.stroke();
+    } else {
+      ctx.fillStyle = 'rgba(18,10,48,0.92)';
+      starPath(ctx, 0, 0, 9.5, 4.2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.65)';
+      ctx.lineWidth = 1.4;
+      starPath(ctx, 0, 0, 9.5, 4.2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
 function drawNeonCountdown(g, s, reduce, info) {
   const n = Math.ceil(-s.songTime);
   if (n <= 0) return;
@@ -1582,6 +1697,7 @@ export function draw(gameState, dt = 0.016) {
       drawNeonJudge(g, s, reduce);
       drawChanceNotice(g, s, reduce);
     }
+    drawNeonMusicProgress(g, s, reduce);
     if (s.phase === 'paused') drawPausedOverlay(g, s);
   } else {
     particles.draw(ctx);

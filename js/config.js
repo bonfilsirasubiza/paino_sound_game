@@ -49,7 +49,7 @@ export const CONFIG = {
   // if either fails the board still renders with a procedural silhouette.
   // Local: assets/bg/person.jpg (CC0, credited in songs/credits.json).
   // Online accent: "Gclef.svg" by WarX, public domain (Wikimedia Commons), CORS OK.
-  boardBgImage: 'assets/bg/person.jpg',
+  boardBgImage: 'assets/bg/board_player.jpg',
   boardBgImageOld: 'assets/bg/person.jpg',
   boardBgImageWeb: 'https://upload.wikimedia.org/wikipedia/commons/c/ce/Gclef.svg',
   boardBgOpacity: 0.32,
