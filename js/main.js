@@ -62,6 +62,7 @@ function loadSettings() {
 
 function saveSettings(s) {
   storage.saveSettings(s);
+  render.setKeyLabels((s.bindings || settings.bindings).map((b) => input.keyLabel(b)));
 }
 
 function applySettings() {
@@ -79,6 +80,7 @@ function applySettings() {
   motion.setReducedMotion(!!(settings.reduceEffects || appearance.reduceMotionOn()));
   i18n.setLanguage(settings.language);
   input.setBindings(settings.bindings);
+  render.setKeyLabels(settings.bindings.map((b) => input.keyLabel(b)));
   input.setStarKey(settings.starKey);
   input.setPauseKey(settings.pauseKey);
   window.__ishemaBindings = settings.bindings;

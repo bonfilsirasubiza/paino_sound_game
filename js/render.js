@@ -175,6 +175,8 @@ function clientToStage(x, y) {
 
 // Touch hit test: returns the lane only when the touch lands on the moving
 // tile (with a small finger margin). Anything else returns -1 and is ignored.
+export function getActiveTileRect() { return activeTileRect; }
+
 export function laneFromPoint(clientX, clientY) {
   if (!activeTileRect) return -1;
   const p = clientToStage(clientX, clientY);
@@ -249,6 +251,12 @@ export function setBoardBg(mode) {
 // where to touch (input maps touches to lanes by x-position on the canvas).
 let touchMode = false;
 export function setTouchMode(on) { touchMode = !!on; }
+
+// Keyboard labels shown under the hit line on computers (one per lane).
+let keyLabels = null;
+export function setKeyLabels(labels) {
+  keyLabels = Array.isArray(labels) ? labels.slice() : null;
+}
 
 // Uploaded video plays behind the board. It has no sound of its own: the
 // decoded audio track drives the music and the audio clock. The video element
@@ -1569,6 +1577,7 @@ export function draw(gameState, dt = 0.016) {
     }
     particles.draw(ctx);
     if (s.phase === 'countdown') drawNeonCountdown(g, s, reduce, info);
+    drawInputHints(g, s);
     if (s.phase === 'playing') {
       drawNeonJudge(g, s, reduce);
       drawChanceNotice(g, s, reduce);
@@ -2292,6 +2301,58 @@ function drawHitLine(g, s, e) {
 
   // Touch pads (phones): one visible pad per lane below the hit line.
   if (touchMode && s) drawTouchPads(g, s, e);
+}
+
+// Input hints: on a computer, show the key for each lane under the hit line.
+// On a phone, show one short hint during the countdown: tap the moving tile.
+function drawInputHints(g, s) {
+  if (touchMode) {
+    if (s.phase !== 'countdown') return;
+    const text = i18n.t('tapHint');
+    ctx.save();
+    ctx.font = '700 15px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const w = Math.min(g.W - 32, ctx.measureText(text).width + 36);
+    const y = g.hitLineY + 26;
+    ctx.fillStyle = 'rgba(6,10,22,0.72)';
+    roundRect(ctx, g.centerX - w / 2, y - 17, w, 34, 17);
+    ctx.fill();
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = 'rgba(150,220,255,0.6)';
+    roundRect(ctx, g.centerX - w / 2, y - 17, w, 34, 17);
+    ctx.stroke();
+    ctx.fillStyle = C.hexffffff;
+    ctx.fillText(text, g.centerX, y + 1);
+    ctx.restore();
+    return;
+  }
+  if (!keyLabels) return;
+  const y = Math.min(g.hitLineY + 26, g.H - g.safeBottom - 20);
+  ctx.save();
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  for (let i = 0; i < laneCount; i++) {
+    const dispLane = leftHanded ? laneCount - 1 - i : i;
+    const cx = (dispLane + 0.5) * g.laneW;
+    const label = keyLabels[i];
+    if (!label) continue;
+    const down = (s.laneFlash && s.laneFlash[i]) || 0;
+    const w = Math.min(g.laneW - 14, 52);
+    const h = 28;
+    ctx.globalAlpha = 0.72 + 0.28 * Math.min(1, down);
+    ctx.fillStyle = 'rgba(6,10,22,0.7)';
+    roundRect(ctx, cx - w / 2, y - h / 2, w, h, 9);
+    ctx.fill();
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = hexA(LANE_COLORS[i], 0.55 + 0.45 * Math.min(1, down));
+    roundRect(ctx, cx - w / 2, y - h / 2, w, h, 9);
+    ctx.stroke();
+    ctx.fillStyle = C.hexffffff;
+    ctx.font = '700 14px system-ui, sans-serif';
+    ctx.fillText(String(label).toUpperCase(), cx, y + 1);
+  }
+  ctx.restore();
 }
 
 function drawTouchPads(g, s, e) {

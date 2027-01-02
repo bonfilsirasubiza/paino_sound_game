@@ -453,7 +453,8 @@ const translations = {
     titleRequired: 'Enter a song title',
     goldStar: 'Gold star',
     goldStarEarned: 'Gold star earned! First time completed.',
-    pauseGame: 'Pause'
+    pauseGame: 'Pause',
+    tapHint: 'Tap the moving tile on the beat'
   }
 };
 
