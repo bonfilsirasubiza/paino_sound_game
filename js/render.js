@@ -1247,7 +1247,7 @@ function drawNeonHUD(g, s, reduce, info) {
 
   const hSize = 11.5, hGap = 22;
   const heartY = pad + 58;
-  const maxLives = s.livesMax || 3;
+  const maxLives = s.livesMax || 5;
   for (let i = 0; i < maxLives; i++) {
     const hx = 20 + i * hGap;
     const alive = i < (s.lives || 0);
@@ -2443,7 +2443,7 @@ function drawHUD(g, s, e) {
   }
 
   // hearts: filled = lives remaining, dim outline = lost
-  const maxLives = s.livesMax || 3;
+  const maxLives = s.livesMax || 5;
   for (let i = 0; i < maxLives; i++) {
     const hx = HUD.x + 7 + i * HUD.heartGap;
     const alive = i < (s.lives || 0);

@@ -3065,6 +3065,22 @@ html[data-mode="umucyo"] .center-card {
 .hh-ico { display: grid; place-items: center; color: rgb(6, 29, 104); flex: 0 0 auto; }
 .hh-ico svg { width: 20px; height: 20px; }
 
+/* Home import pill: same glass pill as the Home hint, tappable */
+.home-import-btn {
+  flex: 0 0 auto;
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  min-height: 38px; padding: 6px 16px; border-radius: 999px;
+  border: 1.5px solid rgba(7, 85, 232, 0.35);
+  background: linear-gradient(180deg, rgb(255, 255, 255) 0%, rgb(232, 243, 255) 100%);
+  color: rgb(7, 85, 232);
+  font-family: inherit; font-size: var(--fs-small); font-weight: 800;
+  box-shadow: 0 4px 12px rgba(6, 29, 104, 0.12), inset 0 1px 0 rgb(255, 255, 255);
+  cursor: pointer;
+}
+.home-import-btn:active { transform: scale(0.98); }
+.hi-ico { display: grid; place-items: center; flex: 0 0 auto; }
+.hi-ico svg { width: 18px; height: 18px; display: block; }
+
 /* short screens: trim, never scroll */
 @media (max-height: 740px) {
   body[data-shell="on"] .screen.active > .home { gap: 8px; }
@@ -3437,6 +3453,18 @@ body.reduce-fx .isomero.lib .lib-note { animation: none; }
   font-family: var(--font-head); font-size: calc(23px * var(--textscale, 1)); font-weight: 800;
   color: rgb(16, 43, 99); letter-spacing: 0.01em; line-height: 1.1; margin-right: auto;
 }
+/* Short Import menu in the Library header */
+.isomero.lib .lib-import-btn {
+  flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+  min-height: 32px; padding: 5px 12px; border-radius: 999px; border: 0;
+  background: linear-gradient(180deg, rgb(30, 125, 240) 0%, rgb(8, 101, 220) 70%);
+  color: rgb(255, 255, 255);
+  font-family: inherit; font-size: var(--fs-caption); font-weight: 800; letter-spacing: 0;
+  white-space: nowrap; cursor: pointer;
+  box-shadow: 0 4px 12px rgba(8, 101, 220, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+.isomero.lib .lib-import-btn:active { transform: scale(0.97); }
+.isomero.lib .lib-import-ico { width: 15px; height: 15px; }
 
 /* shared inline icon strokes */
 .lib-ico { display: inline-grid; place-items: center; flex: 0 0 auto; }

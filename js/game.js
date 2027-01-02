@@ -13,11 +13,13 @@ export const COUNTDOWN_SECONDS = 3.0;
 
 // One hit window for every difficulty: 150 ms before or after the beat.
 // Earlier taps do nothing; later taps miss.
+// travelScale: > 1 makes tiles move slower on the board. Easy is clearly slow,
+// harder levels move faster. Tiles still reach the hit line on the beat.
 export const DIFF_SETTINGS = {
-  easy:   { windowScale: 1.0, drain: 0.45, speedMul: 0.85, rockGain: 1.4, label: 'Easy' },
-  normal: { windowScale: 1.0, drain: 0.75, speedMul: 1.0,  rockGain: 1.15, label: 'Normal' },
-  hard:   { windowScale: 1.0, drain: 1.05, speedMul: 1.15, rockGain: 1.0,  label: 'Hard' },
-  expert: { windowScale: 1.0, drain: 1.45, speedMul: 1.3,  rockGain: 0.9,  label: 'Expert' }
+  easy:   { windowScale: 1.0, drain: 0.45, speedMul: 0.67, travelScale: 1.5,  rockGain: 1.4,  label: 'Easy' },
+  normal: { windowScale: 1.0, drain: 0.75, speedMul: 1.0,  travelScale: 1.0,  rockGain: 1.15, label: 'Normal' },
+  hard:   { windowScale: 1.0, drain: 1.05, speedMul: 1.25, travelScale: 0.9,  rockGain: 1.0,  label: 'Hard' },
+  expert: { windowScale: 1.0, drain: 1.45, speedMul: 1.6,  travelScale: 0.8,  rockGain: 0.9,  label: 'Expert' }
 };
 
 // Project hit windows (seconds, before difficulty scaling). The difficulty
@@ -169,7 +171,8 @@ export function startSong(song, difficulty, chart, settings, opts = {}) {
     windowScale: windowScale(),
     rng: opts.rng || Math.random,
     maxTargetTime: state.duration > 0 ? state.duration : undefined,
-    exitFraction: opts.exitFraction
+    exitFraction: opts.exitFraction,
+    travelScale: state.diffSettings.travelScale
   });
   state.engine.mount();
 

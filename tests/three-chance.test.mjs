@@ -17,46 +17,46 @@ function playRun(misses) {
   return { lives, notices, failedAt };
 }
 
-test('three chances: 0 misses keeps 3 hearts and finishes the song', () => {
+test('five chances: 0 misses keeps 5 hearts and finishes the song', () => {
   const r = playRun(0);
-  assert.equal(MAX_CHANCES, 3);
-  assert.equal(r.lives, 3);
+  assert.equal(MAX_CHANCES, 5);
+  assert.equal(r.lives, 5);
   assert.deepEqual(r.notices, []);
   assert.equal(r.failedAt, -1);
 });
 
-test('three chances: 1st miss costs one heart and shows "Warning: 2 chances left"', () => {
+test('five chances: 1st miss costs one heart and shows "Warning: 4 chances left"', () => {
   const r = playRun(1);
-  assert.equal(r.lives, 2);
-  assert.deepEqual(r.notices, ['chanceTwo']);
+  assert.equal(r.lives, 4);
+  assert.deepEqual(r.notices, ['chanceFour']);
   assert.equal(r.failedAt, -1);
 });
 
-test('three chances: 2nd miss costs one heart and shows "Last chance!"', () => {
-  const r = playRun(2);
+test('five chances: warnings count down to "Last chance!"', () => {
+  const r = playRun(4);
   assert.equal(r.lives, 1);
-  assert.deepEqual(r.notices, ['chanceTwo', 'chanceOne']);
+  assert.deepEqual(r.notices, ['chanceFour', 'chanceThree', 'chanceTwo', 'chanceOne']);
   assert.equal(r.failedAt, -1);
 });
 
-test('three chances: 3rd miss ends the run with no hearts left', () => {
-  const r = playRun(3);
+test('five chances: 5th miss ends the run with no hearts left', () => {
+  const r = playRun(5);
   assert.equal(r.lives, 0);
-  assert.deepEqual(r.notices, ['chanceTwo', 'chanceOne']);
-  assert.equal(r.failedAt, 3);
+  assert.deepEqual(r.notices, ['chanceFour', 'chanceThree', 'chanceTwo', 'chanceOne']);
+  assert.equal(r.failedAt, 5);
 });
 
 test('misses do not need to be in a row: hearts only go down on a miss', () => {
-  let lives = 3;
-  // miss, hit, hit, miss, hit, miss
-  for (const miss of [true, false, false, true, false, true]) {
+  let lives = 5;
+  // miss, hit, hit, miss, hit, miss, hit, miss, hit, miss, hit, miss
+  for (const miss of [true, false, false, true, false, true, false, true, false, true, false, true]) {
     if (miss) lives = applyMissRule({ lives, gameMode: 'lives' }).lives;
   }
   assert.equal(lives, 0);
 });
 
 test('one miss never removes two hearts', () => {
-  for (let before = 3; before >= 1; before--) {
+  for (let before = 5; before >= 1; before--) {
     const out = applyMissRule({ lives: before, gameMode: 'lives' });
     assert.equal(out.lives, before - 1, 'from ' + before + ' hearts');
   }
@@ -69,8 +69,10 @@ test('classic mode: one miss fails the run and does not change hearts', () => {
   assert.equal(out.notice, null);
 });
 
-test('warning keys exist only for 2 and 1 hearts left', () => {
-  assert.equal(chanceNotice(3), null);
+test('warning keys exist only for 4, 3, 2 and 1 hearts left', () => {
+  assert.equal(chanceNotice(5), null);
+  assert.equal(chanceNotice(4), 'chanceFour');
+  assert.equal(chanceNotice(3), 'chanceThree');
   assert.equal(chanceNotice(2), 'chanceTwo');
   assert.equal(chanceNotice(1), 'chanceOne');
   assert.equal(chanceNotice(0), null);

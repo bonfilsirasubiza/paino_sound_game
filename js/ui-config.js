@@ -156,7 +156,7 @@ export const UI = {
   windows: { perfect: 0.050, great: 0.100, good: 0.150 },
   points: { perfect: 100, great: 70, good: 40, miss: 0 },
   multiplierSteps: [0, 10, 20, 30],   // combo thresholds for x1..x4
-  lives: 3
+  lives: 5
 };
 
 export default UI;

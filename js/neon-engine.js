@@ -115,6 +115,11 @@ export function createNeonEngine(opts = {}) {
   const maxTargetTime = Number.isFinite(Number(opts.maxTargetTime)) ? Number(opts.maxTargetTime) : Infinity;
   const exitFraction = Number.isFinite(Number(opts.exitFraction)) && Number(opts.exitFraction) >= 0
     ? Number(opts.exitFraction) : DEFAULT_EXIT_FRACTION;
+  // Travel scale: > 1 makes tiles move slower (longer travel from the top to
+  // the hit line). The slide after the beat stays the same, and the engine
+  // skips beats that no longer fit, so tiles never overlap.
+  const travelScale = Number.isFinite(Number(opts.travelScale)) && Number(opts.travelScale) > 0
+    ? Number(opts.travelScale) : 1;
   const onSpawn = typeof opts.onSpawn === 'function' ? opts.onSpawn : null;
   const onComplete = typeof opts.onComplete === 'function' ? opts.onComplete : null;
 
@@ -131,10 +136,11 @@ export function createNeonEngine(opts = {}) {
   let travelTime, slideTime;
   if (minSlide > physicalSlide && gridGap - minSlide > 0.1) {
     slideTime = minSlide;
-    travelTime = gridGap - slideTime;
+    travelTime = (gridGap - slideTime) * travelScale;
   } else {
-    travelTime = gridGap / (1 + exitFraction);
-    slideTime = gridGap - travelTime;
+    const baseTravel = gridGap / (1 + exitFraction);
+    travelTime = baseTravel * travelScale;
+    slideTime = gridGap - baseTravel;
   }
   const effectiveExit = slideTime / travelTime;
 

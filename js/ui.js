@@ -247,8 +247,12 @@ const LIB_ICO = {
   pencil: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-5L16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 2Z"/><path d="M14.5 5.5l3 3"/></svg>',
   chart: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="13" width="4" height="7" rx="1" fill="currentColor" stroke="none"/><rect x="10" y="8" width="4" height="12" rx="1" fill="currentColor" stroke="none"/><rect x="16" y="4" width="4" height="16" rx="1" fill="currentColor" stroke="none"/><path d="M3 20h18"/></svg>',
   share: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="12" r="2.4"/><circle cx="17" cy="6" r="2.4"/><circle cx="17" cy="18" r="2.4"/><path d="M8.2 10.8l6.6-3.6M8.2 13.2l6.6 3.6"/></svg>',
-  heart: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-7-9.3A3.7 3.7 0 0 1 12 8a3.7 3.7 0 0 1 7 2.7C19 15.6 12 20 12 20Z"/></svg>'
+  heart: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-7-9.3A3.7 3.7 0 0 1 12 8a3.7 3.7 0 0 1 7 2.7C19 15.6 12 20 12 20Z"/></svg>',
+  import: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 20h14"/></svg>'
 };
+
+// Import icon for the Home pill (draws its own stroke so it needs no lib CSS).
+const HOME_IMPORT_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 20h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
 export function iconSVG(name) { return ICONS[name] || ICONS.more; }
 
@@ -806,7 +810,7 @@ function buildMain() {
   // Empty library: show a clear message and an import button (no demo song).
   if (!song) {
     const emptyCard = el('div', { class: 'center-card icard' });
-    emptyCard.appendChild(stateView('empty', 'stateEmptyTitle', 'noSongs', { labelKey: 'import', onClick: () => goImport() }));
+    emptyCard.appendChild(stateView('empty', 'stateEmptyTitle', 'noSongs', { labelKey: 'importShort', onClick: () => goImport() }));
     home.appendChild(emptyCard);
     dom.main.appendChild(home);
     return;
@@ -909,6 +913,18 @@ function buildMain() {
   hint.appendChild(el('span', { class: 'hh-ico', html: BULB_SVG, 'aria-hidden': 'true' }));
   hint.appendChild(el('span', { text: i18n.t('homeHint') }));
   home.appendChild(hint);
+
+  // Import shortcut in the Home style, shown when music is already saved.
+  // The empty card above asks to import only when the library has no song.
+  const homeImport = el('button', {
+    type: 'button', id: 'home-import', class: 'home-import-btn',
+    onClick: () => goImport()
+  }, [
+    el('span', { class: 'hi-ico', html: HOME_IMPORT_SVG, 'aria-hidden': 'true' }),
+    el('span', { text: i18n.t('importShort') })
+  ]);
+  homeImport.style.setProperty('--i', '4');
+  home.appendChild(homeImport);
 
   dom.main.appendChild(home);
 }
@@ -1085,6 +1101,14 @@ function buildLibrary() {
   const head = el('div', { class: 'isomero-head lib-head' });
   head.appendChild(el('span', { class: 'lib-head-ico', html: LIB_ICO.note, 'aria-hidden': 'true' }));
   head.appendChild(el('h2', { class: 'lib-title', text: i18n.t('library') }));
+  // Short Import menu in the Library header, styled like the rest of Library.
+  head.appendChild(el('button', {
+    type: 'button', id: 'lib-import', class: 'lib-import-btn',
+    onClick: () => goImport()
+  }, [
+    libIcon('import', 'lib-import-ico'),
+    el('span', { text: i18n.t('importShort') })
+  ]));
 
   const searchRow = el('div', { class: 'isomero-searchrow lib-searchrow' });
   const searchWrap = el('label', { class: 'lib-search' });
@@ -1327,7 +1351,12 @@ function renderSongGrid() {
   selectedSong = selectedSong ? (songs.find((s) => s.id === selectedSong.id) || songs[0] || null) : (songs[0] || null);
 
   if (!songs.length) {
-    dom.songGrid.appendChild(stateView('empty', 'stateEmptyTitle', 'noSongs', { labelKey: 'import', onClick: () => goImport() }));
+    // Ask to import only when the whole library has no music. When music is
+    // saved but the search or tab has no match, show a plain no-results note.
+    const hasMusic = library.getLibrary().length > 0;
+    dom.songGrid.appendChild(hasMusic
+      ? stateView('empty', 'stateEmptyTitle', 'noResults')
+      : stateView('empty', 'stateEmptyTitle', 'noSongs', { labelKey: 'importShort', onClick: () => goImport() }));
     renderDetailBar(null);
     return;
   }
@@ -3057,6 +3086,9 @@ export function openEditor(song) {
 export function refreshLibrary() {
   return library.loadLibrary().then(() => {
     renderSongGrid();
+    // Keep Home in step with the library: after an import, Home shows the
+    // saved song and its Import button, never the empty-library prompt.
+    buildMain();
     if (selectedSong) {
       const still = library.getSongById(selectedSong.id);
       if (still) { selectedSong = still; renderDetailBar(still); }
@@ -3068,7 +3100,7 @@ export function setPlaylist(pl) { currentPlaylist = pl; }
 export function getCurrentPlaylist() { return currentPlaylist; }
 
 export function getDom() { return dom; }
-export function goMain() { library.stopPreview(); showScreen('menu-main'); }
+export function goMain() { library.stopPreview(); buildMain(); showScreen('menu-main'); }
 export function goLibrary() { showScreen('menu-library'); refreshLibrary(); }
 export function goHud() { showScreen('hud'); }
 export function goPause() { showScreen('pause-menu'); }

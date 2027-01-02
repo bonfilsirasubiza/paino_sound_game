@@ -1,13 +1,16 @@
-// Three-chance rule for the Lives mode.
-// A run starts with 3 hearts. Each miss (untapped tile, wrong lane, or early
+// Five-chance rule for the Lives mode.
+// A run starts with 5 hearts. Each miss (untapped tile, wrong lane, or early
 // release of a long tile) costs exactly one heart. Misses count across the
 // whole song and do not need to be in a row. The engine reports one miss per
-// tile only, so one mistake never removes two hearts.
+// tile only, so one mistake never removes two hearts. The run ends after the
+// fifth miss.
 
-export const MAX_CHANCES = 3;
+export const MAX_CHANCES = 5;
 
 // Warning to show after a miss leaves this many hearts. The keys are i18n keys.
 export function chanceNotice(lives) {
+  if (lives === 4) return 'chanceFour';
+  if (lives === 3) return 'chanceThree';
   if (lives === 2) return 'chanceTwo';
   if (lives === 1) return 'chanceOne';
   return null;
